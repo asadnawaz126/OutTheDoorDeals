@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(source ~/.nvm/nvm.sh)",
+      "Bash(source ~/.zshrc)",
+      "Bash(nvm --version)",
+      "WebSearch",
+      "WebFetch(domain:www.mapbox.com)",
+      "WebFetch(domain:cdn.prod.website-files.com)",
+      "WebFetch(domain:docs.mapbox.com)"
+    ]
+  }
+}

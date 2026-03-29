@@ -1,0 +1,642 @@
+openapi: 3.0.3
+info:
+  title: CarDealAI API
+  description: >
+    AI-powered car deal negotiation assistant.
+    Researches current manufacturer incentives and regional deals, generates
+    mode-aware negotiation packages (cash / finance / lease), discovers nearby
+    dealerships via Google Places, and sends bulk outreach emails.
+  version: 2.0.0
+
+servers:
+  - url: http://localhost:8080
+    description: Local development
+
+tags:
+  - name: Leads
+    description: Customer intake — runs deal research then generates the negotiation package
+  - name: Dealers
+    description: Discover nearby franchised dealerships and their internet sales emails
+  - name: Negotiation
+    description: Send dealer outreach emails and generate counteroffers
+
+paths:
+
+  # ── Leads ────────────────────────────────────────────────────────────────────
+
+  /api/leads:
+    post:
+      tags: [Leads]
+      summary: Submit intake form and generate deal package
+      description: >
+        Two-phase pipeline:
+        1. DealsResearchService calls Claude to pull national incentives, regional
+           dealer deals, market benchmarks, and mode-specific program data
+           (money factor/residual for lease; subvented APR for finance).
+        2. AnthropicService generates a mode-aware negotiation package
+           (pricing targets, 4–5 email scripts, red flags, pro tips) enriched
+           with the research findings. Result is saved to Google Sheets.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LeadRequest'
+            examples:
+              cash:
+                summary: Cash purchase
+                value:
+                  make: Toyota
+                  model: Camry
+                  trim: XSE V6
+                  year: 2025
+                  condition: new
+                  purchaseType: cash
+                  budget: 38000
+                  zipCode: "07030"
+                  hasTradeIn: false
+                  timeline: this_month
+                  customerName: Jane Smith
+                  customerEmail: jane@example.com
+              finance:
+                summary: Finance purchase
+                value:
+                  make: Toyota
+                  model: Camry
+                  trim: XSE V6
+                  year: 2025
+                  condition: new
+                  purchaseType: finance
+                  creditScoreTier: good
+                  loanTermMonths: 60
+                  budget: 38000
+                  maxMonthlyPayment: 650
+                  zipCode: "75034"
+                  hasTradeIn: true
+                  tradeInDetails: "2019 Honda Civic EX, ~60k miles"
+                  timeline: this_week
+                  customerName: John Doe
+                  customerEmail: john@example.com
+              lease:
+                summary: Lease
+                value:
+                  make: Kia
+                  model: Telluride
+                  trim: EX
+                  year: 2025
+                  condition: new
+                  purchaseType: lease
+                  leaseTermMonths: 36
+                  preferredMileage: 12000
+                  budget: 500
+                  zipCode: "07030"
+                  hasTradeIn: false
+                  timeline: asap
+                  customerName: Sara Lee
+                  customerEmail: sara@example.com
+      responses:
+        "200":
+          description: Deal package generated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DealPackage'
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "500":
+          description: Claude API failure or Sheets write failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  # ── Dealers ──────────────────────────────────────────────────────────────────
+
+  /api/dealers:
+    get:
+      tags: [Dealers]
+      summary: Find franchised dealerships near a zip code
+      description: >
+        Uses Google Places Text Search + Place Details to find franchised dealers
+        for a given make near the customer's zip code. For each dealer, attempts
+        to discover an internet sales email by scraping contact pages (emailSource:
+        "scraped"), falling back to common patterns like internet@domain.com
+        (emailSource: "pattern"). Returns dealers sorted by Google rating.
+      parameters:
+        - name: make
+          in: query
+          required: true
+          schema:
+            type: string
+          example: Toyota
+        - name: zipCode
+          in: query
+          required: true
+          schema:
+            type: string
+          example: "07030"
+        - name: maxResults
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 20
+            maximum: 20
+          example: 15
+      responses:
+        "200":
+          description: List of nearby dealers sorted by rating
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Dealer'
+        "400":
+          description: Missing make or zipCode
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "500":
+          description: Google Places API failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  # ── Negotiation ───────────────────────────────────────────────────────────────
+
+  /api/negotiation/outreach:
+    post:
+      tags: [Negotiation]
+      summary: Send bulk dealer outreach emails
+      description: >
+        Sends the negotiation email to one or more dealer email addresses
+        (typically populated from /api/dealers) and logs each send to Google Sheets.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DealerOutreachRequest'
+            example:
+              leadId: lead-abc-123
+              dealerEmails:
+                - internet@cherryhilltoyota.com
+                - isales@mapleshadeauto.com
+              subject: "Out-the-door price request — 2025 Camry XSE V6"
+              emailBody: "Hi, I'm ready to purchase a 2025 Camry XSE V6 this month..."
+              scriptStage: INITIAL
+      responses:
+        "200":
+          description: Outreach results summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OutreachResponse'
+
+  /api/negotiation/counteroffer:
+    post:
+      tags: [Negotiation]
+      summary: Generate a counteroffer from a dealer reply
+      description: >
+        Passes the dealer's reply and current offer context to Claude, which
+        returns a ready-to-send counteroffer email (under 100 words).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CounterOfferRequest'
+            example:
+              dealerReply: "Best we can do is $36,500 OTD."
+              currentOffer: "$34,200 OTD"
+              carSummary: "2025 Toyota Camry XSE V6 (New)"
+      responses:
+        "200":
+          description: Counteroffer email draft
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CounterOfferResponse'
+        "400":
+          description: Missing required field
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "500":
+          description: Claude API failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  schemas:
+
+    # ── Request models ──────────────────────────────────────────────────────────
+
+    LeadRequest:
+      type: object
+      required: [make, model, trim, year, condition, purchaseType, budget, zipCode, timeline, customerName, customerEmail]
+      properties:
+        make:
+          type: string
+          example: Toyota
+        model:
+          type: string
+          example: Camry
+        trim:
+          type: string
+          example: XSE V6
+        year:
+          type: integer
+          example: 2025
+        condition:
+          type: string
+          enum: [new, used, cpo]
+          example: new
+        purchaseType:
+          type: string
+          enum: [cash, finance, lease]
+          description: How the customer intends to buy
+          example: finance
+        creditScoreTier:
+          type: string
+          enum: [excellent, good, fair, rebuilding]
+          description: "(finance only) Customer's credit score tier"
+          example: good
+        loanTermMonths:
+          type: integer
+          enum: [36, 48, 60, 72, 84]
+          description: "(finance only) Preferred loan term in months"
+          example: 60
+        leaseTermMonths:
+          type: integer
+          enum: [24, 36, 39]
+          description: "(lease only) Preferred lease term in months"
+          example: 36
+        preferredMileage:
+          type: integer
+          enum: [10000, 12000, 15000]
+          description: "(lease only) Preferred annual mileage allowance"
+          example: 12000
+        budget:
+          type: number
+          format: double
+          description: Max total budget (cash/finance) or max monthly budget (lease)
+          example: 38000
+        maxMonthlyPayment:
+          type: number
+          format: double
+          description: "(finance/lease) Optional monthly payment ceiling"
+          example: 650
+        zipCode:
+          type: string
+          example: "07030"
+        hasTradeIn:
+          type: boolean
+          example: false
+        tradeInDetails:
+          type: string
+          description: "(optional) Trade-in vehicle description"
+          example: "2019 Honda Civic EX, ~60k miles"
+        timeline:
+          type: string
+          enum: [asap, this_week, this_month, just_browsing]
+          example: this_month
+        customerName:
+          type: string
+          example: Jane Smith
+        customerEmail:
+          type: string
+          format: email
+          example: jane@example.com
+        customerPhone:
+          type: string
+          example: "310-555-0100"
+
+    DealerOutreachRequest:
+      type: object
+      required: [leadId, dealerEmails, subject, emailBody]
+      properties:
+        leadId:
+          type: string
+          example: lead-abc-123
+        dealerEmails:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            format: email
+          example: [internet@cherryhilltoyota.com, isales@mapleshadeauto.com]
+        subject:
+          type: string
+          example: "Out-the-door price request — 2025 Camry XSE V6"
+        emailBody:
+          type: string
+          description: Full email body (typically scriptInitialOutreach from DealPackage)
+        scriptStage:
+          type: string
+          enum: [INITIAL, PUSHBACK, LEVERAGE, CLOSE]
+          description: Negotiation stage this email belongs to (optional, for Sheets logging)
+          example: INITIAL
+
+    CounterOfferRequest:
+      type: object
+      required: [dealerReply, currentOffer, carSummary]
+      properties:
+        dealerReply:
+          type: string
+          example: "Best we can do is $36,500 OTD."
+        currentOffer:
+          type: string
+          example: "$34,200 OTD"
+        carSummary:
+          type: string
+          example: "2025 Toyota Camry XSE V6 (New)"
+
+    # ── Response models ─────────────────────────────────────────────────────────
+
+    DealPackage:
+      type: object
+      properties:
+        leadId:
+          type: string
+          example: "a1b2c3d4-..."
+        carSummary:
+          type: string
+          example: "2025 Toyota Camry XSE V6 (New)"
+        purchaseType:
+          type: string
+          enum: [cash, finance, lease]
+        dealContext:
+          $ref: '#/components/schemas/DealContext'
+
+        # Pricing (all modes)
+        msrp:
+          type: number
+          format: double
+          example: 36990
+        fairMarketPrice:
+          type: number
+          format: double
+          example: 34800
+        targetPrice:
+          type: number
+          format: double
+          description: Opening anchor (cash/finance) or target cap cost (lease)
+          example: 33200
+        walkAwayPrice:
+          type: number
+          format: double
+          description: Max acceptable price (cash/finance) or max cap cost (lease)
+          example: 35500
+        pricingRationale:
+          type: string
+
+        # Finance-specific (present when purchaseType=finance)
+        targetApr:
+          type: number
+          format: double
+          description: Best APR to hold out for
+          example: 1.9
+        maxAcceptableApr:
+          type: number
+          format: double
+          description: Walk-away APR threshold
+          example: 4.9
+        aprRationale:
+          type: string
+
+        # Lease-specific (present when purchaseType=lease)
+        targetCapCost:
+          type: number
+          format: double
+          description: Selling price to negotiate (same as targetPrice)
+          example: 33200
+        targetMonthlyPayment:
+          type: number
+          format: double
+          example: 389
+        maxMoneyFactor:
+          type: number
+          format: double
+          description: Published money factor — do not accept dealer markup above this
+          example: 0.00125
+        residualPercent:
+          type: number
+          format: double
+          description: Residual as % of MSRP — not negotiable
+          example: 55.0
+        acquisitionFee:
+          type: number
+          format: double
+          description: Bank acquisition fee — not negotiable, just disclose it
+          example: 650.0
+
+        # Strategy & scripts (all modes)
+        negotiationStrategy:
+          type: string
+        scriptInitialOutreach:
+          type: string
+        scriptPushback:
+          type: string
+        scriptLeverageOffer:
+          type: string
+        scriptFinalClose:
+          type: string
+        scriptFinanceOffice:
+          type: string
+          description: "(finance/lease) F&I office script — present when purchaseType is finance or lease"
+
+        redFlags:
+          type: array
+          items:
+            type: string
+          example: ["Watch for doc fees over $500", "Dealer may try to roll trade-in into monthly payment"]
+        proTips:
+          type: array
+          items:
+            type: string
+          example: ["End of month = more motivated dealers", "Never reveal your target payment on the floor"]
+
+    DealContext:
+      type: object
+      description: Current deal intelligence researched by Claude before generating the package
+      properties:
+        nationalIncentives:
+          type: array
+          items:
+            type: string
+          example: ["0% APR for 72 months through Toyota Financial Services, valid Mar 2026"]
+        regionalDeals:
+          type: array
+          items:
+            type: string
+          example: ["Cherry Hill Toyota (NJ) advertising $500 additional dealer cash"]
+        marketBenchmark:
+          type: string
+          example: "NJ buyers reporting 8-10% below MSRP on Camry XSE; brokers achieving ~$2k under invoice"
+        stackableIncentives:
+          type: array
+          items:
+            type: string
+          example: ["Military bonus cash: $500", "Loyalty cash: $750 (current Toyota owner)"]
+        leaseProgram:
+          $ref: '#/components/schemas/LeaseProgram'
+        financeProgram:
+          $ref: '#/components/schemas/FinanceProgram'
+        researchSummary:
+          type: string
+          example: "Toyota is offering strong finance incentives this month with 0% for 72mo on the Camry..."
+        researchedAt:
+          type: string
+          format: date-time
+          example: "2026-03-28T19:00:00Z"
+
+    LeaseProgram:
+      type: object
+      description: Manufacturer lease program details for the requested vehicle/term/mileage
+      properties:
+        moneyFactor:
+          type: number
+          format: double
+          description: Base money factor (× 2400 = effective APR %)
+          example: 0.00125
+        residualPercent:
+          type: number
+          format: double
+          description: Residual value as % of MSRP
+          example: 55.0
+        acquisitionFee:
+          type: number
+          format: double
+          example: 650.0
+        advertisedPayment:
+          type: string
+          nullable: true
+          example: "$299/mo — 36mo/10k miles/LE trim"
+        termMonths:
+          type: integer
+          example: 36
+        annualMiles:
+          type: integer
+          example: 12000
+        notes:
+          type: string
+          nullable: true
+          example: "Tier 1 credit required; excludes XSE trim"
+
+    FinanceProgram:
+      type: object
+      description: Manufacturer finance program details for the requested vehicle/term
+      properties:
+        advertisedApr:
+          type: number
+          format: double
+          example: 1.9
+        advertisedTermMonths:
+          type: integer
+          example: 48
+        creditTierRequired:
+          type: string
+          example: "Tier 1 — 720+ score"
+        mutuallyExclusiveWithCashBack:
+          type: boolean
+          description: If true, taking this APR means forfeiting cash back
+          example: true
+        notes:
+          type: string
+          nullable: true
+          example: "Longer terms available at standard APR"
+
+    Dealer:
+      type: object
+      description: A franchised dealership near the customer's zip code
+      properties:
+        placeId:
+          type: string
+          description: Google Places unique ID
+          example: "ChIJN1t_tDeuEmsRUsoyG83frY4"
+        name:
+          type: string
+          example: "Cherry Hill Toyota"
+        address:
+          type: string
+          example: "2200 NJ-70, Cherry Hill, NJ 08002, USA"
+        phone:
+          type: string
+          nullable: true
+          example: "(856) 665-5100"
+        website:
+          type: string
+          nullable: true
+          example: "https://www.cherryhilltoyota.com"
+        email:
+          type: string
+          nullable: true
+          description: Internet sales email (scraped or pattern-guessed)
+          example: "internet@cherryhilltoyota.com"
+        emailSource:
+          type: string
+          enum: [scraped, pattern, not_found]
+          description: >
+            scraped = found via contact page; pattern = guessed as internet@domain.com;
+            not_found = no email discovered
+          example: scraped
+        distanceMiles:
+          type: number
+          format: double
+          nullable: true
+          example: 4.2
+        rating:
+          type: number
+          format: double
+          nullable: true
+          example: 4.3
+        userRatingsTotal:
+          type: integer
+          nullable: true
+          example: 1842
+
+    OutreachResponse:
+      type: object
+      properties:
+        sent:
+          type: integer
+          example: 8
+        failed:
+          type: integer
+          example: 2
+        failedEmails:
+          type: array
+          items:
+            type: string
+          example: ["bademail@dealer.com"]
+        message:
+          type: string
+          example: "Sent 8/10 emails successfully"
+
+    CounterOfferResponse:
+      type: object
+      properties:
+        counterOffer:
+          type: string
+          description: Claude-generated counteroffer email (under 100 words)
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+          example: "Failed to generate deal package"
+        detail:
+          type: string
+          example: "Claude API returned an empty response"
