@@ -7,7 +7,13 @@
       "WebSearch",
       "WebFetch(domain:www.mapbox.com)",
       "WebFetch(domain:cdn.prod.website-files.com)",
-      "WebFetch(domain:docs.mapbox.com)"
+      "WebFetch(domain:docs.mapbox.com)",
+      "WebFetch(domain:openai.com)",
+      "WebFetch(domain:ai.google.dev)",
+      "WebFetch(domain:docs.mistral.ai)",
+      "WebFetch(domain:api-docs.deepseek.com)",
+      "WebFetch(domain:groq.com)",
+      "WebFetch(domain:mistral.ai)"
     ]
   }
 }

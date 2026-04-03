@@ -218,9 +218,89 @@ Free tier: first $200/year (~10,000 events/month) — approximately 450–500 fu
 
 **Revisit Mapbox when Details API goes public.** Once the Mapbox Details API is publicly available and confirmed to return phone + website for POIs, it should be re-evaluated. The migration would be isolated to `DealerLookupService.java` — no model or frontend changes required if the same fields are populated. The 100k/month free tier + legal caching (`permanent=true`) would make it significantly cheaper at scale than Google Places.
 
-### Cost Mitigation (Priority)
+### Cost Mitigation (Priority — Google Places)
 
 Highest-leverage action: cache `(make, zipCode)` → dealer list in the database with a 30-day TTL. Google Places ToS allows caching for performance — same zip + make would skip the API call entirely on repeat lookups. At moderate usage this could cut costs by 80%+.
+
+---
+
+---
+
+## AI Model Cost Assessment
+
+Each user session makes two Claude calls:
+- **Call 1** — `DealsResearchService`: ~2,000 input + ~800 output tokens
+- **Call 2** — `AnthropicService`: ~3,000 input + ~1,500 output tokens
+- **Session total: ~5,000 input / ~2,300 output tokens**
+
+> Prices as of April 2026. Verify at provider pricing pages before production decisions.
+
+### Pricing Table
+
+| Model | Input $/1M | Output $/1M | Context | Cost/session | Free tier |
+|-------|-----------|------------|---------|-------------|-----------|
+| **Claude Opus 4.6** | $5.00 | $25.00 | 1M | $0.083 | No |
+| **Claude Sonnet 4.6** ← current | $3.00 | $15.00 | 1M | $0.050 | No |
+| **Claude Haiku 4.5** | $1.00 | $5.00 | 200k | $0.017 | No |
+| **GPT-4o** | $2.50 | $10.00 | 128k | $0.036 | No |
+| **GPT-4o mini** | $0.15 | $0.60 | 128k | $0.002 | No |
+| **o3** | $2.00 | $8.00 | 128k | $0.028 | No |
+| **o4-mini** | $1.10 | $4.40 | 128k | $0.016 | No |
+| **Gemini 2.5 Pro** | $1.25 | $10.00 | 1M | $0.029 | Limited |
+| **Gemini 2.5 Flash** | $0.30 | $2.50 | 1M | $0.007 | Limited |
+| **Gemini 2.0 Flash** ⚠ | $0.10 | $0.40 | 1M | $0.001 | Limited |
+| **Llama 4 (Groq)** | $0.11 | $0.34 | 128k | $0.001 | No |
+| **Mistral Large 3** | $2.00 | $6.00 | 32k | $0.024 | No |
+| **Mistral Small 3.1** | $0.10 | $0.30 | 32k | $0.001 | Yes |
+| **DeepSeek V4** | $0.30 | $0.50 | 128k | $0.003 | Limited |
+| **DeepSeek R1** | $0.55 | $2.00 | 64k | $0.007 | Limited |
+| **Kimi K2.5 (official)** | $0.60 | $3.00 | 260k | $0.010 | Limited |
+| **Kimi K2.5 (OpenRouter)** | $0.38 | $1.72 | 260k | $0.006 | Limited |
+
+⚠ Gemini 2.0 Flash deprecates June 1, 2026.
+
+### Cost at Scale
+
+| Sessions/month | Sonnet 4.6 (current) | Haiku 4.5 | GPT-4o mini | DeepSeek V4 | Llama 4 (Groq) |
+|---------------|---------------------|-----------|-------------|-------------|----------------|
+| 100 | $4.95 | $1.65 | $0.21 | $0.27 | $0.13 |
+| 1,000 | $49.50 | $16.50 | $2.10 | $2.65 | $1.30 |
+| 10,000 | $495 | $165 | $21 | $26.50 | $13 |
+
+### Quality Notes Relevant to This App
+
+Both Claude calls require **reliable structured JSON output** and **real-world reasoning** (deal research + negotiation script writing). This rules out the cheapest models for production:
+
+- **GPT-4o mini / Mistral Small / Gemini 2.0 Flash**: Adequate for simple tasks but prone to JSON formatting errors and shallow deal reasoning at these prompt complexities.
+- **DeepSeek V4**: Strong reasoning-per-dollar; viable alternative if Anthropic costs become a concern. Data routes through DeepSeek servers (China) — consider data privacy implications.
+- **DeepSeek R1**: Better reasoning than V4 but slower; good fit for the research call, overkill for JSON generation.
+- **Llama 4 via Groq**: Fastest inference; open weights; good reasoning but slightly behind frontier models on complex instruction following. Worth A/B testing at scale.
+- **Haiku 4.5**: Best cost-quality tradeoff within Anthropic. Would trade some script quality for a 66% cost reduction vs Sonnet.
+- **Sonnet 4.6** (current): Best overall fit — frontier reasoning, reliable JSON, fast enough for interactive use.
+- **Kimi K2.5**: Strong benchmarks (especially agentic/tool-use), 260k context window, ~88% cheaper than Sonnet via OpenRouter. **Not recommended via any hosted API** — see data sovereignty note below.
+
+#### Kimi K2.5 — Data Sovereignty Warning
+
+Kimi K2.5 is made by Moonshot AI, a Chinese company. Under China's National Intelligence Law (Article 7), Moonshot AI can be compelled to hand over data to Chinese authorities without notifying users. CarDealAI collects PII at intake (name, email, phone, budget, zip) which flows directly into prompt context — sending this to Kimi's API is a liability.
+
+| Route | Data stays in US? | Moonshot access risk |
+|-------|------------------|---------------------|
+| `platform.kimi.ai` direct | No | High |
+| OpenRouter / Together.ai / Fireworks | Yes (inference only) | Moderate — governed by provider's Moonshot agreement |
+| Self-hosted open weights on own infra | Yes | Low — no API call to Moonshot |
+
+**Verdict:** Do not use Kimi K2.5 via any hosted API until a clear data privacy policy is in place for the product. Self-hosting the open-source weights is viable at scale if cost savings justify the infra overhead. The same concern applies to DeepSeek.
+
+### Recommendation
+
+| Stage | Recommendation | Rationale |
+|-------|---------------|-----------|
+| Development | Sonnet 4.6 (current) | No change needed |
+| Early production | Sonnet 4.6 | Quality matters most when validating product |
+| Scale (>5k sessions/mo) | Haiku 4.5 for Call 2, Sonnet for Call 1 | JSON generation (Call 2) needs less reasoning than research (Call 1) |
+| Cost-critical scale | DeepSeek V4 | ~94% cheaper than Sonnet; re-evaluate JSON reliability in testing |
+
+A **split model strategy** (stronger model for deal research, cheaper for JSON generation) is the most practical cost lever without sacrificing output quality.
 
 ---
 

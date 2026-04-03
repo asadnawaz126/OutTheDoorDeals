@@ -67,6 +67,13 @@
             <artifactId>jackson-databind</artifactId>
         </dependency>
 
+        <!-- .env file support (loads backend/.env into Spring environment) -->
+        <dependency>
+            <groupId>me.paulschwarz</groupId>
+            <artifactId>spring-dotenv</artifactId>
+            <version>4.0.0</version>
+        </dependency>
+
         <!-- Spring Boot Test -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
