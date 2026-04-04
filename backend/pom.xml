@@ -11,11 +11,11 @@
         <relativePath/>
     </parent>
 
-    <groupId>com.cardealai</groupId>
-    <artifactId>cardealai-backend</artifactId>
+    <groupId>com.outthedoordeals</groupId>
+    <artifactId>outthedoordeals-backend</artifactId>
     <version>0.0.1-SNAPSHOT</version>
-    <name>cardealai-backend</name>
-    <description>Car Deal AI Negotiation Service - Spring Boot Backend</description>
+    <name>outthedoordeals-backend</name>
+    <description>OutTheDoorDeals AI Negotiation Service - Spring Boot Backend</description>
 
     <properties>
         <java.version>21</java.version>
