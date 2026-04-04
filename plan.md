@@ -309,3 +309,111 @@ A **split model strategy** (stronger model for deal research, cheaper for JSON g
 - No caching on dealer lookup — same zip + make hits Places API every time
 - Email scraping will be blocked by some dealer sites; pattern fallback covers most
 - Monitor Google Places usage once live — budget ~$0.50/session for dealer lookups
+
+---
+
+## Deployment Strategy
+
+> Last updated: 2026-04-04
+
+### Should you move off Railway right now?
+
+**No. Stick with Railway for now.**
+
+The error encountered (Railpack couldn't detect the build) was a misconfiguration — Railway was pointed at the repo root instead of `backend/`. That's now fixed via `railway.toml`. There is no fundamental Railway limitation blocking this project.
+
+Switching infrastructure mid-build is a form of yak-shaving. The app has no paying users yet, no SLA requirements, and no database to migrate. The time is better spent on product.
+
+**Move to a more controlled setup when:**
+- You have paying users or need guaranteed uptime (Railway free tier sleeps after inactivity)
+- You hit Railway's egress or compute limits
+- You want a custom domain with proper SSL on the backend
+- Monthly Railway cost exceeds ~$10 and you want better value
+
+---
+
+### When you do migrate: how hard is it?
+
+The app has no database and no stateful infrastructure — just a JAR + env vars + one JSON file (`service-account.json`). This makes migration straightforward.
+
+| Target | Effort | What's involved |
+|--------|--------|-----------------|
+| **VPS (Hetzner/DigitalOcean)** | Low–Medium (~4–8 hrs one-time) | Write a Dockerfile, SSH into server, install Docker, run `docker compose up -d`. Set up Caddy or Nginx for HTTPS. |
+| **Fly.io** | Low (~2 hrs) | Write a Dockerfile, `fly launch`, `fly secrets set` for each env var, `fly secrets set` for `service-account.json` file mount. Deploy in one command. |
+| **AWS / GCP / Azure** | Medium–High (~1–2 days) | More moving parts: container registry, IAM roles, networking config, load balancer. Overkill until you need it. |
+
+The migration path from Railway to any of these is the same: **write one Dockerfile for the backend** (already designed — see below), push to the new host. No code changes required.
+
+---
+
+### Cloud provider cost analysis (if/when you move)
+
+Assumptions: Spring Boot backend, ~512MB RAM, low-to-moderate traffic, always-on (no cold starts).
+
+#### AWS
+
+| Service | Config | Monthly cost | Notes |
+|---------|--------|-------------|-------|
+| EC2 t3.micro | 1 vCPU, 1GB RAM | $8.35 | Free tier for 12 months; after that, cheapest always-on option |
+| App Runner | 0.25 vCPU, 512MB | ~$5–8 | Fully managed, Docker-in = URL-out. Auto-scales. Cold starts possible at scale-to-zero. |
+| ECS Fargate | 0.25 vCPU, 512MB | ~$12–15 | More control than App Runner, more setup. |
+| EC2 + ALB | Any size | +$16–20/mo | Load balancer alone adds $16/mo — overkill for single-instance. |
+
+**AWS verdict:** App Runner is the easiest Docker deployment path on AWS. EC2 t3.micro is cheapest after free tier. Neither is a strong fit at this scale vs simpler options.
+
+#### GCP
+
+| Service | Config | Monthly cost | Notes |
+|---------|--------|-------------|-------|
+| Compute Engine e2-micro | 0.25 vCPU, 1GB RAM | **Free** (1 instance, US regions only) | Only one free e2-micro per account. Adequate for low traffic but constrained RAM for Spring Boot. |
+| Cloud Run (min-instances=0) | 1 vCPU, 512MB | ~$0–1 + cold starts | Scales to zero = cold starts (~15–30s on JVM). Unacceptable for interactive use without min-instances. |
+| Cloud Run (min-instances=1) | 1 vCPU, 512MB | ~$8–12 | Eliminates cold starts. Good Docker deployment, excellent secret management via Secret Manager. |
+| Compute Engine e2-small | 0.5 vCPU, 2GB RAM | ~$12 | More headroom than e2-micro. |
+
+**GCP verdict:** The free e2-micro is genuinely compelling if RAM is sufficient (Spring Boot often needs 400–500MB at runtime). Cloud Run with `min-instances=1` is a strong option if you want serverless-style deployment without cold starts. GCP Secret Manager handles `service-account.json` cleanly via volume mounts.
+
+#### Azure
+
+| Service | Config | Monthly cost | Notes |
+|---------|--------|-------------|-------|
+| Container Apps | 0.25 vCPU, 512MB | ~$4–8 | Docker-native, scales to zero (same cold-start caveat as Cloud Run). |
+| App Service B1 | 1 vCPU, 1.75GB RAM | $13.14 | Always-on, no cold starts. More RAM than GCP e2-micro. |
+| App Service F1 | Shared, 1GB | Free | CPU-throttled, not suitable for production. |
+
+**Azure verdict:** App Service B1 is the most straightforward always-on option. More expensive than GCP/Hetzner equivalents and adds Azure-specific complexity without clear benefit for this project.
+
+#### Simple VPS (not a big-3 cloud)
+
+| Provider | Config | Monthly cost | Notes |
+|----------|--------|-------------|-------|
+| **Hetzner CAX11** | 2 vCPU ARM, 4GB RAM | €3.79 (~$4) | Best raw value. SSH in, Docker Compose, done. You manage OS updates. |
+| **DigitalOcean Basic Droplet** | 1 vCPU, 1GB RAM | $6 | Good docs, simple interface. |
+| **Fly.io (shared CPU)** | 1 shared vCPU, 256MB | Free / ~$2–5 | Docker-native, `fly deploy` is one command. Free tier fits this app at low traffic. |
+
+---
+
+### Recommended path forward
+
+```
+Now          → Railway (already works, zero distraction)
+First users  → Fly.io (easiest Docker migration, always-on, ~$0–5/mo)
+Growth       → Hetzner VPS with Docker Compose (best cost/control ratio)
+Scale        → GCP Cloud Run min-instances=1 + Secret Manager (if you need autoscaling)
+```
+
+Frontend stays on **Vercel** at every stage (free, zero-config for Next.js).
+
+---
+
+### Dockerfile (ready when needed)
+
+When you're ready to containerize, the backend Dockerfile is a two-stage Maven build:
+
+**Stage 1** — `maven:3.9.6-eclipse-temurin-21-alpine`: build the fat JAR
+**Stage 2** — `eclipse-temurin:21-jre-alpine`: run it (JRE only, ~200MB smaller than JDK image)
+
+Key decisions:
+- `service-account.json` is **not** copied into the image — it is mounted at runtime via secrets
+- `application.properties` gains a new override: `google.sheets.credentials-path=${GOOGLE_SHEETS_CREDENTIALS_PATH:classpath:service-account.json}` so the path can be set via env var in containers while still resolving from the classpath locally
+- JVM flags: `-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0` to respect container memory limits
+- `spring-dotenv` (already in `pom.xml`) handles `.env` locally; in production, env vars are injected directly and the `.env` file simply isn't present
