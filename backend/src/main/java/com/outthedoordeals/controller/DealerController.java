@@ -1,7 +1,7 @@
-package com.cardealai.controller;
+package com.outthedoordeals.controller;
 
-import com.cardealai.model.Dealer;
-import com.cardealai.service.DealerLookupService;
+import com.outthedoordeals.model.Dealer;
+import com.outthedoordeals.service.DealerLookupService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;

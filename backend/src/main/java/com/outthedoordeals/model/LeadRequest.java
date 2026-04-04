@@ -1,4 +1,4 @@
-package com.cardealai.model;
+package com.outthedoordeals.model;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;

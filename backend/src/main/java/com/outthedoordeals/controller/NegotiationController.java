@@ -1,9 +1,9 @@
-package com.cardealai.controller;
+package com.outthedoordeals.controller;
 
-import com.cardealai.model.DealerOutreachRequest;
-import com.cardealai.service.AnthropicService;
-import com.cardealai.service.EmailService;
-import com.cardealai.service.GoogleSheetsService;
+import com.outthedoordeals.model.DealerOutreachRequest;
+import com.outthedoordeals.service.AnthropicService;
+import com.outthedoordeals.service.EmailService;
+import com.outthedoordeals.service.GoogleSheetsService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

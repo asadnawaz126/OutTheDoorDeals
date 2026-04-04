@@ -213,14 +213,14 @@ Gmail requires an App Password (not your regular password) for SMTP access:
 
 ### Backend (Spring Boot)
 ```bash
-cd cardealai/backend
+cd outthedoordeals/backend
 mvn spring-boot:run
 # Runs on http://localhost:8080
 ```
 
 ### Frontend (Next.js)
 ```bash
-cd cardealai/frontend
+cd outthedoordeals/frontend
 npm install
 npm run dev
 # Runs on http://localhost:3000
@@ -234,7 +234,7 @@ Once you have Claude Code installed and authenticated, you can run it from eithe
 
 ```bash
 # From the backend
-cd cardealai/backend
+cd outthedoordeals/backend
 claude
 
 # Example prompts to give Claude Code:

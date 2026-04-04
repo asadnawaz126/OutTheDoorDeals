@@ -1,6 +1,6 @@
-package com.cardealai.service;
+package com.outthedoordeals.service;
 
-import com.cardealai.model.Dealer;
+import com.outthedoordeals.model.Dealer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;

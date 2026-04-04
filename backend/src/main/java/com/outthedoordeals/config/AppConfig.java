@@ -1,4 +1,4 @@
-package com.cardealai.config;
+package com.outthedoordeals.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.context.annotation.Bean;

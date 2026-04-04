@@ -1,4 +1,4 @@
-package com.cardealai.service;
+package com.outthedoordeals.service;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

@@ -1,4 +1,4 @@
-package com.cardealai.model;
+package com.outthedoordeals.model;
 
 import lombok.Data;
 import java.util.List;

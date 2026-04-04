@@ -138,7 +138,7 @@ You manage the "DealerOutreach" tab manually — update status to "REPLIED" and 
 Once installed (see PREREQUISITES.md), you can iterate on this project:
 
 ```bash
-cd cardealai/backend
+cd outthedoordeals/backend
 claude
 
 # Example prompts:

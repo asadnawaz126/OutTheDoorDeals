@@ -1,7 +1,7 @@
-package com.cardealai.service;
+package com.outthedoordeals.service;
 
-import com.cardealai.model.DealPackage;
-import com.cardealai.model.LeadRequest;
+import com.outthedoordeals.model.DealPackage;
+import com.outthedoordeals.model.LeadRequest;
 import com.google.api.client.googleapis.javanet.GoogleNetHttpTransport;
 import com.google.api.client.json.gson.GsonFactory;
 import com.google.api.services.sheets.v4.Sheets;
