@@ -88,7 +88,7 @@ export default function Home() {
 
       {/* Footer */}
       <footer className="text-center py-10 text-gray-400 text-sm">
-        <p>© {new Date().getFullYear()} CarDealAI. Not affiliated with any dealership.</p>
+        <p>© {new Date().getFullYear()} OutTheDoorDeals. Not affiliated with any dealership.</p>
       </footer>
 
     </main>

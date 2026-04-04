@@ -1,4 +1,4 @@
-# CarDealAI — Implementation Plan
+# OutTheDoorDeals — Implementation Plan
 
 > Living document. Update as the plan evolves.
 > Last updated: 2026-03-28
@@ -281,7 +281,7 @@ Both Claude calls require **reliable structured JSON output** and **real-world r
 
 #### Kimi K2.5 — Data Sovereignty Warning
 
-Kimi K2.5 is made by Moonshot AI, a Chinese company. Under China's National Intelligence Law (Article 7), Moonshot AI can be compelled to hand over data to Chinese authorities without notifying users. CarDealAI collects PII at intake (name, email, phone, budget, zip) which flows directly into prompt context — sending this to Kimi's API is a liability.
+Kimi K2.5 is made by Moonshot AI, a Chinese company. Under China's National Intelligence Law (Article 7), Moonshot AI can be compelled to hand over data to Chinese authorities without notifying users. OutTheDoorDeals collects PII at intake (name, email, phone, budget, zip) which flows directly into prompt context — sending this to Kimi's API is a liability.
 
 | Route | Data stays in US? | Moonshot access risk |
 |-------|------------------|---------------------|

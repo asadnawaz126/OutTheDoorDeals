@@ -1,4 +1,4 @@
-# CarDealAI — Prerequisites & Environment Setup
+# OutTheDoorDeals — Prerequisites & Environment Setup
 
 This document covers everything you need installed before running the project or handing it to Claude Code.
 

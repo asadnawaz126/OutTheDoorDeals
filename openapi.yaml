@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: CarDealAI API
+  title: OutTheDoorDeals API
   description: >
     AI-powered car deal negotiation assistant.
     Researches current manufacturer incentives and regional deals, generates

@@ -1,4 +1,4 @@
-# CarDealAI
+# OutTheDoorDeals
 
 > AI-powered car deal negotiation service. Customers submit what they want, you negotiate on their behalf using Claude-generated scripts and pricing analysis.
 
@@ -7,12 +7,12 @@
 ## Project Structure
 
 ```
-cardealai/
+outthedoordeals/
 ├── PREREQUISITES.md          ← Start here — install everything first
 ├── backend/                  ← Spring Boot (Java 21) — AI, email, Sheets
 │   ├── pom.xml
-│   └── src/main/java/com/cardealai/
-│       ├── CardealaiApplication.java
+│   └── src/main/java/com/outthedoordeals/
+│       ├── OutTheDoorDealsApplication.java
 │       ├── config/
 │       │   ├── AppConfig.java        (RestTemplate, ObjectMapper beans)
 │       │   └── CorsConfig.java       (allows Next.js frontend)

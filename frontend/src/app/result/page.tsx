@@ -639,7 +639,7 @@ export default function ResultPage() {
         <div className="text-center space-y-3 pb-8">
           <p className="text-gray-500 text-sm">
             Questions?{' '}
-            <a href="mailto:support@cardealai.com" className="text-green-600 underline">
+            <a href="mailto:support@outthedoordeals.com" className="text-green-600 underline">
               Contact us
             </a>.
           </p>
