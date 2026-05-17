@@ -120,25 +120,18 @@ function DealerOutreachSection({
   const [dealers, setDealers] = useState<Dealer[]>([])
   const [loading, setLoading] = useState(false)
   const [searched, setSearched] = useState(false)
-  const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [sending, setSending] = useState(false)
-  const [sendResult, setSendResult] = useState<{ sent: number; failed: number; failedEmails: string[] } | null>(null)
   const [editingEmail, setEditingEmail] = useState<Record<string, string>>({})
+  const [copied, setCopied] = useState<Record<string, boolean>>({})
 
   const findDealers = async () => {
     setLoading(true)
     setSearched(false)
     try {
-      const res = await fetch(`${API_URL}/api/dealers?make=${encodeURIComponent(make)}&zipCode=${encodeURIComponent(zipCode)}&maxResults=20`)
+      const res = await fetch(
+        `${API_URL}/api/dealers?make=${encodeURIComponent(make)}&zipCode=${encodeURIComponent(zipCode)}&maxResults=20`
+      )
       const data = await res.json()
       setDealers(Array.isArray(data) ? data : [])
-      // Auto-select dealers that have an email
-      const withEmail = new Set(
-        (Array.isArray(data) ? data : [])
-          .filter((d: Dealer) => d.email)
-          .map((d: Dealer) => d.placeId)
-      )
-      setSelected(withEmail)
     } catch {
       setDealers([])
     } finally {
@@ -147,72 +140,54 @@ function DealerOutreachSection({
     }
   }
 
-  const toggleDealer = (placeId: string) => {
-    setSelected(prev => {
-      const next = new Set(prev)
-      next.has(placeId) ? next.delete(placeId) : next.add(placeId)
-      return next
-    })
-  }
-
   const getEmail = (dealer: Dealer) =>
     editingEmail[dealer.placeId] !== undefined ? editingEmail[dealer.placeId] : (dealer.email ?? '')
 
-  const selectedDealers = dealers.filter(d => selected.has(d.placeId))
-  const emailsToSend = selectedDealers.map(d => getEmail(d)).filter(e => e.includes('@'))
+  const copyEmail = (placeId: string, email: string) => {
+    navigator.clipboard.writeText(email)
+    setCopied(prev => ({ ...prev, [placeId]: true }))
+    setTimeout(() => setCopied(prev => ({ ...prev, [placeId]: false })), 2000)
+  }
 
-  const sendOutreach = async () => {
-    if (emailsToSend.length === 0) return
-    setSending(true)
-    setSendResult(null)
-    try {
-      const res = await fetch(`${API_URL}/api/negotiation/outreach`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          leadId: pkg.leadId,
-          dealerEmails: emailsToSend,
-          subject: `Out-the-door price request — ${pkg.carSummary}`,
-          emailBody: pkg.scriptInitialOutreach,
-          scriptStage: 'INITIAL',
-        }),
-      })
-      const data = await res.json()
-      setSendResult(data)
-    } catch {
-      setSendResult({ sent: 0, failed: emailsToSend.length, failedEmails: emailsToSend })
-    } finally {
-      setSending(false)
-    }
+  const mailtoLink = (email: string) => {
+    const subject = encodeURIComponent(`Out-the-door price request — ${pkg.carSummary}`)
+    const body = encodeURIComponent(pkg.scriptInitialOutreach)
+    return `mailto:${email}?subject=${subject}&body=${body}`
   }
 
   const emailBadge = (source: Dealer['emailSource']) => {
-    if (source === 'scraped') return <span className="text-xs bg-green-100 text-green-700 px-1.5 py-0.5 rounded">verified</span>
-    if (source === 'pattern') return <span className="text-xs bg-yellow-100 text-yellow-700 px-1.5 py-0.5 rounded">pattern</span>
+    if (source === 'scraped')
+      return <span className="text-xs bg-green-100 text-green-700 px-1.5 py-0.5 rounded">verified</span>
+    if (source === 'pattern')
+      return <span className="text-xs bg-yellow-100 text-yellow-700 px-1.5 py-0.5 rounded">pattern</span>
     return <span className="text-xs bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded">no email</span>
   }
+
+  const dealersWithEmail = dealers.filter(d => getEmail(d).includes('@'))
 
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
       <div className="flex items-center justify-between mb-4">
         <div>
-          <h2 className="text-lg font-bold">Send Outreach to Dealers</h2>
+          <h2 className="text-lg font-bold">Your Dealer Contact List</h2>
           <p className="text-sm text-gray-500 mt-0.5">
-            Find nearby {make} dealerships and blast Script 1 in one click.
+            Find nearby {make} dealerships — then email them directly using Script 1 below.
           </p>
         </div>
         {!searched && (
           <button
             onClick={findDealers}
             disabled={loading}
-            className="bg-green-500 hover:bg-green-400 disabled:bg-green-300 text-white font-bold px-5 py-2.5 rounded-lg text-sm transition-colors"
+            className="bg-green-500 hover:bg-green-400 disabled:bg-green-300 text-white font-bold px-5 py-2.5 rounded-lg text-sm transition-colors shrink-0"
           >
             {loading ? (
               <span className="flex items-center gap-2">
                 <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                 Searching…
               </span>
-            ) : `Find ${make} Dealers Near ${zipCode}`}
+            ) : (
+              `Find ${make} Dealers Near ${zipCode}`
+            )}
           </button>
         )}
       </div>
@@ -220,107 +195,96 @@ function DealerOutreachSection({
       {searched && dealers.length === 0 && (
         <div className="text-center py-8 text-gray-400">
           <p className="mb-3">No dealers found. Check your Google Places API key or try a different zip code.</p>
-          <button onClick={findDealers} className="text-sm text-green-600 underline">Try again</button>
+          <button onClick={findDealers} className="text-sm text-green-600 underline">
+            Try again
+          </button>
         </div>
       )}
 
       {dealers.length > 0 && (
         <>
           <div className="flex items-center justify-between mb-3">
-            <p className="text-sm text-gray-500">{dealers.length} dealers found — {selected.size} selected</p>
-            <div className="flex gap-2">
-              <button onClick={() => setSelected(new Set(dealers.filter(d => d.email).map(d => d.placeId)))}
-                className="text-xs text-gray-500 underline">Select all with email</button>
-              <button onClick={() => setSelected(new Set())}
-                className="text-xs text-gray-500 underline">Clear</button>
-            </div>
+            <p className="text-sm text-gray-500">
+              {dealers.length} dealers found — {dealersWithEmail.length} with email addresses
+            </p>
+            {searched && (
+              <button onClick={findDealers} className="text-xs text-gray-400 underline">
+                Refresh
+              </button>
+            )}
           </div>
 
-          <div className="space-y-2 mb-4 max-h-96 overflow-y-auto pr-1">
-            {dealers.map(dealer => (
-              <div
-                key={dealer.placeId}
-                onClick={() => dealer.email || editingEmail[dealer.placeId] ? toggleDealer(dealer.placeId) : undefined}
-                className={`flex items-start gap-3 p-3 rounded-xl border transition-all ${
-                  selected.has(dealer.placeId)
-                    ? 'border-green-300 bg-green-50'
-                    : 'border-gray-100 bg-gray-50'
-                } ${dealer.email || editingEmail[dealer.placeId] ? 'cursor-pointer' : 'opacity-60'}`}
-              >
-                <input
-                  type="checkbox"
-                  className="mt-0.5 w-4 h-4 accent-green-500 shrink-0"
-                  checked={selected.has(dealer.placeId)}
-                  onChange={() => toggleDealer(dealer.placeId)}
-                  disabled={!dealer.email && !editingEmail[dealer.placeId]}
-                  onClick={e => e.stopPropagation()}
-                />
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-semibold text-sm text-gray-800">{dealer.name}</span>
-                    {dealer.rating && (
-                      <span className="text-xs text-yellow-600">★ {dealer.rating.toFixed(1)}</span>
-                    )}
-                    {emailBadge(dealer.emailSource)}
-                  </div>
-                  <p className="text-xs text-gray-500 truncate mt-0.5">{dealer.address}</p>
+          <div className="bg-blue-50 border border-blue-100 rounded-lg px-4 py-3 mb-4 text-xs text-blue-700">
+            Copy Script 1 from below, then use the <strong>Open in Email</strong> button to launch your email
+            client with everything pre-filled. You send it — dealers treat it as a real buyer inquiry.
+          </div>
 
-                  {/* Editable email field */}
-                  <div className="mt-1.5 flex items-center gap-2">
-                    <input
-                      type="email"
-                      placeholder="internet@dealership.com"
-                      value={getEmail(dealer)}
-                      onChange={e => setEditingEmail(prev => ({ ...prev, [dealer.placeId]: e.target.value }))}
-                      onClick={e => e.stopPropagation()}
-                      className="text-xs border border-gray-200 rounded px-2 py-1 w-56 focus:outline-none focus:ring-1 focus:ring-green-400 bg-white"
-                    />
-                    {dealer.website && (
-                      <a
-                        href={dealer.website}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={e => e.stopPropagation()}
-                        className="text-xs text-blue-500 underline shrink-0"
-                      >
-                        website
-                      </a>
-                    )}
+          <div className="space-y-2 mb-2 max-h-96 overflow-y-auto pr-1">
+            {dealers.map(dealer => {
+              const email = getEmail(dealer)
+              const hasEmail = email.includes('@')
+              return (
+                <div
+                  key={dealer.placeId}
+                  className="flex items-start gap-3 p-3 rounded-xl border border-gray-100 bg-gray-50"
+                >
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-semibold text-sm text-gray-800">{dealer.name}</span>
+                      {dealer.rating && (
+                        <span className="text-xs text-yellow-600">★ {dealer.rating.toFixed(1)}</span>
+                      )}
+                      {emailBadge(dealer.emailSource)}
+                    </div>
+                    <p className="text-xs text-gray-500 truncate mt-0.5">{dealer.address}</p>
+
+                    {/* Email row */}
+                    <div className="mt-2 flex items-center gap-2 flex-wrap">
+                      <input
+                        type="email"
+                        placeholder="internet@dealership.com"
+                        value={email}
+                        onChange={e =>
+                          setEditingEmail(prev => ({ ...prev, [dealer.placeId]: e.target.value }))
+                        }
+                        className="text-xs border border-gray-200 rounded px-2 py-1 w-52 focus:outline-none focus:ring-1 focus:ring-green-400 bg-white"
+                      />
+                      {hasEmail && (
+                        <>
+                          <button
+                            onClick={() => copyEmail(dealer.placeId, email)}
+                            className="text-xs bg-gray-100 hover:bg-gray-200 px-2 py-1 rounded transition-colors shrink-0"
+                          >
+                            {copied[dealer.placeId] ? '✓ Copied' : 'Copy email'}
+                          </button>
+                          <a
+                            href={mailtoLink(email)}
+                            className="text-xs bg-green-500 hover:bg-green-400 text-white font-semibold px-3 py-1 rounded transition-colors shrink-0"
+                          >
+                            Open in Email →
+                          </a>
+                        </>
+                      )}
+                      {dealer.website && (
+                        <a
+                          href={dealer.website}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-xs text-blue-500 underline shrink-0"
+                        >
+                          website
+                        </a>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
 
-          {/* Send button */}
-          {!sendResult ? (
-            <button
-              onClick={sendOutreach}
-              disabled={sending || emailsToSend.length === 0}
-              className="w-full bg-green-500 hover:bg-green-400 disabled:bg-green-300 text-white font-bold py-3.5 rounded-lg transition-colors"
-            >
-              {sending ? (
-                <span className="flex items-center justify-center gap-2">
-                  <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  Sending to {emailsToSend.length} dealers…
-                </span>
-              ) : `Send Script 1 to ${emailsToSend.length} Dealer${emailsToSend.length !== 1 ? 's' : ''}`}
-            </button>
-          ) : (
-            <div className={`rounded-xl p-4 ${sendResult.failed === 0 ? 'bg-green-50 border border-green-200' : 'bg-yellow-50 border border-yellow-200'}`}>
-              <p className="font-bold text-sm mb-1">
-                {sendResult.failed === 0
-                  ? `All ${sendResult.sent} emails sent successfully`
-                  : `Sent ${sendResult.sent}, failed ${sendResult.failed}`}
-              </p>
-              {sendResult.failedEmails.length > 0 && (
-                <p className="text-xs text-gray-600">Failed: {sendResult.failedEmails.join(', ')}</p>
-              )}
-              <p className="text-xs text-gray-500 mt-2">
-                Use Scripts 2–4 as dealers reply. Check your email for their responses.
-              </p>
-            </div>
-          )}
+          <p className="text-xs text-gray-400 mt-3">
+            Tip: Send to 10–15 dealers at once. Competition between them is your best leverage.
+          </p>
         </>
       )}
     </div>
@@ -576,9 +540,9 @@ export default function ResultPage() {
 
         {/* Scripts */}
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
-          <h2 className="text-lg font-bold mb-2">Email Scripts</h2>
+          <h2 className="text-lg font-bold mb-2">Your Email Scripts</h2>
           <p className="text-gray-400 text-sm mb-5">
-            Use the outreach tool above to send Script 1, or copy scripts below manually.
+            Copy each script and send it from your own email. Use Script 1 first, then follow the sequence as dealers respond.
           </p>
           <div className="space-y-4">
             <ScriptCard

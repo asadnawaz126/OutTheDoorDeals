@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080'
 
@@ -63,7 +63,13 @@ const purchaseTypes = [
 
 export default function IntakePage() {
   const router = useRouter()
-  const [form, setForm] = useState<FormData>(initial)
+  const params = useSearchParams()
+  const [form, setForm] = useState<FormData>({
+    ...initial,
+    make: params.get('make') || '',
+    model: params.get('model') || '',
+    year: params.get('year') || '',
+  })
   const [loading, setLoading] = useState(false)
   const [loadingStep, setLoadingStep] = useState('')
   const [error, setError] = useState('')
