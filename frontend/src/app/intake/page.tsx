@@ -1,5 +1,6 @@
 'use client'
 
+import { Suspense } from 'react'
 import { useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 
@@ -25,6 +26,8 @@ type FormData = {
   customerName: string
   customerEmail: string
   customerPhone: string
+  vin: string
+  listingSource: string
 }
 
 const initial: FormData = {
@@ -38,6 +41,7 @@ const initial: FormData = {
   budget: '', maxMonthlyPayment: '',
   zipCode: '', hasTradeIn: false, tradeInDetails: '',
   timeline: 'this_week', customerName: '', customerEmail: '', customerPhone: '',
+  vin: '', listingSource: '',
 }
 
 const purchaseTypes = [
@@ -62,13 +66,24 @@ const purchaseTypes = [
 ] as const
 
 export default function IntakePage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-gray-50 flex items-center justify-center"><div className="w-6 h-6 border-2 border-green-500 border-t-transparent rounded-full animate-spin" /></div>}>
+      <IntakeForm />
+    </Suspense>
+  )
+}
+
+function IntakeForm() {
   const router = useRouter()
   const params = useSearchParams()
   const [form, setForm] = useState<FormData>({
     ...initial,
-    make: params.get('make') || '',
-    model: params.get('model') || '',
-    year: params.get('year') || '',
+    make:          params.get('make')          || '',
+    model:         params.get('model')         || '',
+    year:          params.get('year')          || '',
+    condition:     params.get('condition')     || 'new',
+    vin:           params.get('vin')           || '',
+    listingSource: params.get('listingSource') || '',
   })
   const [loading, setLoading] = useState(false)
   const [loadingStep, setLoadingStep] = useState('')

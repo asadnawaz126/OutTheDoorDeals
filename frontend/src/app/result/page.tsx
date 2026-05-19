@@ -108,6 +108,89 @@ function ScriptCard({ title, script, color }: { title: string; script: string; c
   )
 }
 
+function DealOutcomeSection({ leadId }: { leadId: string }) {
+  const [outcome, setOutcome]         = useState<string | null>(null)
+  const [finalPrice, setFinalPrice]   = useState('')
+  const [submitted, setSubmitted]     = useState(false)
+  const [submitting, setSubmitting]   = useState(false)
+
+  const doSubmit = async (o: string, price: number | null) => {
+    setSubmitting(true)
+    try {
+      await fetch(`${API_URL}/api/metrics/outcome`, {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ leadId, outcome: o, finalPrice: price }),
+      })
+    } catch {
+      // Non-critical — swallow errors silently
+    } finally {
+      setSubmitted(true)
+      setSubmitting(false)
+    }
+  }
+
+  const handleOutcome = async (o: string) => {
+    setOutcome(o)
+    if (o !== 'closed') await doSubmit(o, null)
+  }
+
+  if (submitted) {
+    return (
+      <div className="bg-green-50 border border-green-200 rounded-2xl p-5 text-center">
+        <p className="text-green-700 font-medium text-sm">
+          Thanks for sharing — your feedback helps us improve the scripts.
+        </p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+      <h2 className="text-sm font-bold text-gray-600 mb-4">How did the deal go?</h2>
+      {!outcome ? (
+        <div className="flex flex-wrap gap-3">
+          <button
+            onClick={() => handleOutcome('closed')}
+            className="px-4 py-2.5 bg-green-500 hover:bg-green-400 text-white text-sm font-medium rounded-lg transition-colors"
+          >
+            I closed the deal 🎉
+          </button>
+          <button
+            onClick={() => handleOutcome('ongoing')}
+            className="px-4 py-2.5 bg-blue-50 hover:bg-blue-100 text-blue-700 text-sm font-medium rounded-lg transition-colors"
+          >
+            Still negotiating
+          </button>
+          <button
+            onClick={() => handleOutcome('walked')}
+            className="px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-600 text-sm font-medium rounded-lg transition-colors"
+          >
+            I walked away
+          </button>
+        </div>
+      ) : outcome === 'closed' ? (
+        <div className="flex flex-wrap gap-3 items-center">
+          <input
+            type="number"
+            placeholder="Final out-the-door price (optional)"
+            value={finalPrice}
+            onChange={e => setFinalPrice(e.target.value)}
+            className="border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500 w-60"
+          />
+          <button
+            onClick={() => doSubmit('closed', finalPrice ? parseFloat(finalPrice) : null)}
+            disabled={submitting}
+            className="px-4 py-2 bg-green-500 hover:bg-green-400 disabled:bg-green-300 text-white text-sm font-medium rounded-lg transition-colors"
+          >
+            {submitting ? 'Saving…' : 'Submit'}
+          </button>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 function DealerOutreachSection({
   pkg,
   make,
@@ -194,7 +277,7 @@ function DealerOutreachSection({
 
       {searched && dealers.length === 0 && (
         <div className="text-center py-8 text-gray-400">
-          <p className="mb-3">No dealers found. Check your Google Places API key or try a different zip code.</p>
+          <p className="mb-3">No dealers found near that zip code. Try widening the radius or checking the make spelling.</p>
           <button onClick={findDealers} className="text-sm text-green-600 underline">
             Try again
           </button>
@@ -598,6 +681,9 @@ export default function ResultPage() {
             </ul>
           </div>
         </div>
+
+        {/* Deal Outcome */}
+        <DealOutcomeSection leadId={pkg.leadId} />
 
         {/* Footer */}
         <div className="text-center space-y-3 pb-8">
