@@ -100,6 +100,7 @@ public class DiscoveryController {
         selected.setPrice(price > 0 ? price : null);
 
         List<Map<String, Object>> alternatives = carDiscoveryService.suggestAlternatives(selected);
+        sheetsService.logAlternativeShown(vin, alternatives);
         return ResponseEntity.ok(Map.of("alternatives", alternatives));
     }
 }

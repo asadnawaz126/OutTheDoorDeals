@@ -22,6 +22,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Tracks all leads and deals in Google Sheets.
@@ -142,6 +143,36 @@ public class GoogleSheetsService {
                 resultCount
         ));
         append("DiscoverySearches!A:N", values);
+    }
+
+    /**
+     * Logs alternative suggestions shown to a user to the "AlternativeShown" sheet tab.
+     * Captured for Phase 4 fine-tune training data — records which alternatives Claude
+     * recommended when a user selected a specific car.
+     *
+     * Columns: timestamp | selectedVin | alt1_year_make_model | alt1_reason | alt2_... | alt3_...
+     */
+    public void logAlternativeShown(String selectedVin, List<Map<String, Object>> alternatives) {
+        // Flatten up to 3 alternatives into fixed columns so the sheet stays query-friendly
+        List<Object> row = new java.util.ArrayList<>();
+        row.add(now());
+        row.add(selectedVin != null ? selectedVin : "");
+
+        for (int i = 0; i < 3; i++) {
+            if (i < alternatives.size()) {
+                Map<String, Object> alt = alternatives.get(i);
+                String label = alt.getOrDefault("year", "") + " "
+                        + alt.getOrDefault("make", "") + " "
+                        + alt.getOrDefault("model", "");
+                row.add(label.trim());
+                row.add(alt.getOrDefault("reason", "").toString());
+            } else {
+                row.add("");
+                row.add("");
+            }
+        }
+
+        append("AlternativeShown!A:H", List.of(row));
     }
 
     /**
