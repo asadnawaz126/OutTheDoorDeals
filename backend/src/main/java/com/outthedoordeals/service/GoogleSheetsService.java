@@ -1,6 +1,7 @@
 package com.outthedoordeals.service;
 
 import com.outthedoordeals.model.DealPackage;
+import com.outthedoordeals.model.InventorySearchParams;
 import com.outthedoordeals.model.LeadRequest;
 import com.google.api.client.googleapis.javanet.GoogleNetHttpTransport;
 import com.google.api.client.json.gson.GsonFactory;
@@ -70,6 +71,7 @@ public class GoogleSheetsService {
 
     /**
      * Appends a new lead row to the "Leads" sheet tab.
+     * Columns A-S (extended with vin and listingSource for discovery tracking).
      */
     public void saveLead(LeadRequest lead, String leadId) {
         List<List<Object>> values = List.of(List.of(
@@ -77,7 +79,7 @@ public class GoogleSheetsService {
                 now(),
                 lead.getCustomerName(),
                 lead.getCustomerEmail(),
-                lead.getCustomerPhone() != null ? lead.getCustomerPhone() : "",
+                lead.getCustomerPhone()     != null ? lead.getCustomerPhone()     : "",
                 lead.getYear(),
                 lead.getMake(),
                 lead.getModel(),
@@ -87,12 +89,14 @@ public class GoogleSheetsService {
                 lead.getMaxMonthlyPayment() != null ? lead.getMaxMonthlyPayment() : "",
                 lead.getZipCode(),
                 Boolean.TRUE.equals(lead.getHasTradeIn()) ? "Yes" : "No",
-                lead.getTradeInDetails() != null ? lead.getTradeInDetails() : "",
+                lead.getTradeInDetails()    != null ? lead.getTradeInDetails()    : "",
                 lead.getTimeline(),
-                "NEW"  // status
+                "NEW",  // status
+                lead.getVin()           != null ? lead.getVin()           : "",
+                lead.getListingSource() != null ? lead.getListingSource() : ""
         ));
 
-        append("Leads!A:Q", values);
+        append("Leads!A:S", values);
     }
 
     /**
@@ -112,6 +116,46 @@ public class GoogleSheetsService {
         ));
 
         append("DealPackages!A:I", values);
+    }
+
+    // ─── Phase 1 metric capture ───────────────────────────────────────────────
+
+    /**
+     * Logs a discovery search event to the "DiscoverySearches" sheet tab.
+     * Captured for Phase 5 NLP parser training.
+     */
+    public void logDiscoverySearch(String rawQuery, InventorySearchParams params, int resultCount) {
+        List<List<Object>> values = List.of(List.of(
+                now(),
+                rawQuery,
+                params.getZipCode()     != null ? params.getZipCode()               : "",
+                params.getMake()        != null ? params.getMake()                   : "",
+                params.getModel()       != null ? params.getModel()                  : "",
+                params.getBodyType()    != null ? params.getBodyType()               : "",
+                params.getCondition()   != null ? params.getCondition()              : "",
+                params.getMinYear()     != null ? params.getMinYear().toString()     : "",
+                params.getMaxYear()     != null ? params.getMaxYear().toString()     : "",
+                params.getMinPrice()    != null ? params.getMinPrice().toString()    : "",
+                params.getMaxPrice()    != null ? params.getMaxPrice().toString()    : "",
+                params.getMaxMileage()  != null ? params.getMaxMileage().toString()  : "",
+                params.getRadiusMiles() != null ? params.getRadiusMiles().toString() : "",
+                resultCount
+        ));
+        append("DiscoverySearches!A:N", values);
+    }
+
+    /**
+     * Logs a deal outcome to the "DealOutcomes" sheet tab.
+     * Outcome: "closed" | "ongoing" | "walked"
+     */
+    public void logDealOutcome(String leadId, String outcome, Double finalPrice) {
+        List<List<Object>> values = List.of(List.of(
+                leadId,
+                now(),
+                outcome,
+                finalPrice != null ? finalPrice : ""
+        ));
+        append("DealOutcomes!A:D", values);
     }
 
     /**

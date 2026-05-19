@@ -1,21 +1,21 @@
 package com.outthedoordeals.controller;
 
-import com.outthedoordeals.model.Dealer;
 import com.outthedoordeals.service.DealerLookupService;
+import com.outthedoordeals.service.MarketCheckService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 /**
  * Landing-page preview search.
  *
  * GET /api/search/preview?make=Toyota&model=Camry&year=2025&zipCode=75034
- *   → Returns dealer count near zip for the given make.
+ *   → Returns actual vehicle count from MarketCheck near the zip.
+ *     Falls back to Google Places dealer count if MarketCheck is not configured.
  *     Used to show "We found X vehicles at Y dealerships" before checkout.
  */
 @RestController
@@ -24,7 +24,8 @@ import java.util.Map;
 @Slf4j
 public class SearchController {
 
-    private final DealerLookupService dealerLookupService;
+    private final MarketCheckService  marketCheckService;
+    private final DealerLookupService dealerLookupService; // fallback
 
     @GetMapping("/preview")
     public ResponseEntity<?> preview(
@@ -43,17 +44,25 @@ public class SearchController {
         log.info("Search preview: make={}, model={}, year={}, zip={}", make, model, year, zipCode);
 
         try {
-            List<Dealer> dealers = dealerLookupService.findDealers(make, zipCode, 20);
-            int dealerCount = dealers.size();
-            // Conservative lower-bound estimate: ~5 matching vehicles per dealer
-            int estimatedVehicleCount = dealerCount * 5;
+            int vehicleCount = marketCheckService.countInventory(make, model, zipCode, 50);
+            int dealerCount;
+
+            if (vehicleCount > 0) {
+                // Estimate dealer count from vehicle count (~7 vehicles per dealer on average)
+                dealerCount = Math.max(1, vehicleCount / 7);
+            } else {
+                // MarketCheck not configured or returned nothing — fall back to Google Places
+                int dealers = dealerLookupService.findDealers(make, zipCode, 20).size();
+                dealerCount  = dealers;
+                vehicleCount = dealers * 5; // conservative estimate
+            }
 
             Map<String, Object> response = new HashMap<>();
-            response.put("dealerCount", dealerCount);
-            response.put("estimatedVehicleCount", estimatedVehicleCount);
-            response.put("make", make);
-            response.put("model", model);
-            response.put("year", year);
+            response.put("dealerCount",           dealerCount);
+            response.put("estimatedVehicleCount", vehicleCount);
+            response.put("make",    make);
+            response.put("model",   model);
+            response.put("year",    year);
             response.put("zipCode", zipCode);
 
             return ResponseEntity.ok(response);

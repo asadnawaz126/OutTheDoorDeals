@@ -2,6 +2,7 @@ package com.outthedoordeals.controller;
 
 import com.outthedoordeals.model.Dealer;
 import com.outthedoordeals.service.DealerLookupService;
+import com.outthedoordeals.service.MarketCheckService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
@@ -13,9 +14,10 @@ import java.util.Map;
 /**
  * Dealer discovery endpoints.
  *
- * GET /api/dealers?make=Toyota&zipCode=07030&maxResults=20
- *   → Returns nearby franchised dealers with name, address, phone,
- *     website, and internet sales email (when discoverable).
+ * GET /api/dealers?make=Toyota&zipCode=07030&maxResults=20&radius=50
+ *   → Returns nearby franchised dealers via MarketCheck (Phase 1).
+ *     Falls back to Google Places (DealerLookupService) if MarketCheck returns nothing
+ *     or the API key is not yet configured.
  */
 @RestController
 @RequestMapping("/api/dealers")
@@ -23,13 +25,15 @@ import java.util.Map;
 @Slf4j
 public class DealerController {
 
-    private final DealerLookupService dealerLookupService;
+    private final MarketCheckService  marketCheckService;
+    private final DealerLookupService dealerLookupService; // fallback
 
     @GetMapping
     public ResponseEntity<?> findDealers(
-            @RequestParam String make,
-            @RequestParam String zipCode,
-            @RequestParam(defaultValue = "20") int maxResults) {
+            @RequestParam                   String make,
+            @RequestParam                   String zipCode,
+            @RequestParam(defaultValue = "20") int maxResults,
+            @RequestParam(defaultValue = "50") int radius) {
 
         if (make == null || make.isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("error", "make is required"));
@@ -38,16 +42,19 @@ public class DealerController {
             return ResponseEntity.badRequest().body(Map.of("error", "zipCode is required"));
         }
 
-        log.info("Dealer lookup: make={}, zip={}, max={}", make, zipCode, maxResults);
+        log.info("Dealer lookup: make={}, zip={}, radius={}", make, zipCode, radius);
 
         try {
-            List<Dealer> dealers = dealerLookupService.findDealers(make, zipCode, maxResults);
+            List<Dealer> dealers = marketCheckService.searchDealers(make, zipCode, radius);
+            if (dealers.isEmpty()) {
+                log.info("MarketCheck returned 0 dealers — falling back to Google Places");
+                dealers = dealerLookupService.findDealers(make, zipCode, maxResults);
+            }
             return ResponseEntity.ok(dealers);
         } catch (Exception e) {
             log.error("Dealer lookup failed: {}", e.getMessage(), e);
             return ResponseEntity.internalServerError()
-                    .body(Map.of("error", "Dealer lookup failed. Check your Google Places API key.",
-                                 "detail", e.getMessage()));
+                    .body(Map.of("error", "Dealer lookup failed.", "detail", e.getMessage()));
         }
     }
 }

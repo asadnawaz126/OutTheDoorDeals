@@ -72,4 +72,9 @@ public class LeadRequest {
     private String customerEmail;
 
     private String customerPhone;
+
+    // ─── Discovery pre-fill (optional — set when lead originates from /discover) ─
+
+    private String vin;             // VIN of the specific listing the customer selected
+    private String listingSource;   // "marketcheck" | null
 }
