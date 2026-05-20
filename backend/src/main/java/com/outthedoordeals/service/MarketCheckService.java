@@ -72,7 +72,7 @@ public class MarketCheckService {
             return List.of();
         }
 
-        UriComponentsBuilder b = UriComponentsBuilder.fromHttpUrl(baseUrl + "/search")
+        UriComponentsBuilder b = UriComponentsBuilder.fromHttpUrl(baseUrl + "/search/car/active")
                 .queryParam("rows", 20)
                 .queryParam("start", 0);
 
@@ -113,7 +113,7 @@ public class MarketCheckService {
             return List.of();
         }
 
-        UriComponentsBuilder b = UriComponentsBuilder.fromHttpUrl(baseUrl + "/dealer/search")
+        UriComponentsBuilder b = UriComponentsBuilder.fromHttpUrl(baseUrl + "/dealers/car")
                 .queryParam("zip",    zipCode)
                 .queryParam("radius", Math.min(radius, FREE_TIER_RADIUS_CAP))
                 .queryParam("rows",   20);
@@ -141,7 +141,7 @@ public class MarketCheckService {
     public int countInventory(String make, String model, String zipCode, int radius) {
         if (!isConfigured()) return 0;
 
-        UriComponentsBuilder b = UriComponentsBuilder.fromHttpUrl(baseUrl + "/search")
+        UriComponentsBuilder b = UriComponentsBuilder.fromHttpUrl(baseUrl + "/search/car/active")
                 .queryParam("zip",    zipCode)
                 .queryParam("radius", Math.min(radius, FREE_TIER_RADIUS_CAP))
                 .queryParam("rows",   1)
