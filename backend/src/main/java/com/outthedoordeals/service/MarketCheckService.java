@@ -35,11 +35,13 @@ import java.util.List;
 @Slf4j
 public class MarketCheckService {
 
-    private static final String BASE_URL = "https://marketcheck-prod.apigee.net/v1";
-    private static final int    FREE_TIER_RADIUS_CAP = 100;
+    private static final int FREE_TIER_RADIUS_CAP = 100;
 
     @Value("${marketcheck.api.key}")
     private String apiKey;
+
+    @Value("${marketcheck.api.url}")
+    private String baseUrl;
 
     private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper;
@@ -70,7 +72,7 @@ public class MarketCheckService {
             return List.of();
         }
 
-        UriComponentsBuilder b = UriComponentsBuilder.fromHttpUrl(BASE_URL + "/search")
+        UriComponentsBuilder b = UriComponentsBuilder.fromHttpUrl(baseUrl + "/search")
                 .queryParam("rows", 20)
                 .queryParam("start", 0);
 
@@ -111,7 +113,7 @@ public class MarketCheckService {
             return List.of();
         }
 
-        UriComponentsBuilder b = UriComponentsBuilder.fromHttpUrl(BASE_URL + "/dealer/search")
+        UriComponentsBuilder b = UriComponentsBuilder.fromHttpUrl(baseUrl + "/dealer/search")
                 .queryParam("zip",    zipCode)
                 .queryParam("radius", Math.min(radius, FREE_TIER_RADIUS_CAP))
                 .queryParam("rows",   20);
@@ -139,7 +141,7 @@ public class MarketCheckService {
     public int countInventory(String make, String model, String zipCode, int radius) {
         if (!isConfigured()) return 0;
 
-        UriComponentsBuilder b = UriComponentsBuilder.fromHttpUrl(BASE_URL + "/search")
+        UriComponentsBuilder b = UriComponentsBuilder.fromHttpUrl(baseUrl + "/search")
                 .queryParam("zip",    zipCode)
                 .queryParam("radius", Math.min(radius, FREE_TIER_RADIUS_CAP))
                 .queryParam("rows",   1)
