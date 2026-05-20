@@ -1,6 +1,6 @@
 # OutTheDoorDeals — Deployment Guide
 
-> Complete step-by-step instructions for deploying on Railway (backend), Vercel (frontend), and Cloudflare (DNS + email). Written for first-time users of all three platforms.
+> Complete step-by-step instructions for deploying on Render (backend), Vercel (frontend), and Cloudflare (DNS + email). Written for first-time users of all three platforms.
 
 ---
 
@@ -9,10 +9,10 @@
 | Platform | What it hosts | Custom domain |
 |----------|--------------|---------------|
 | Vercel | Next.js frontend | outthedoordeals.com |
-| Railway | Spring Boot backend | api.outthedoordeals.com |
+| Render | Spring Boot backend | api.outthedoordeals.com |
 | Cloudflare | DNS + email routing | (manages the domain) |
 
-**Order matters:** Do Railway first (you need the backend URL before configuring Vercel), then Vercel, then Cloudflare DNS.
+**Order matters:** Do Render first (you need the backend URL before configuring Vercel), then Vercel, then Cloudflare DNS.
 
 ---
 
@@ -21,48 +21,51 @@
 Before you start, have these ready:
 
 - Your GitHub repository (code must be pushed to GitHub)
-- Your `service-account.json` file (Google Sheets credentials — keep this file secret, never commit it)
-- All API keys:
+- All API keys and secrets:
   - `ANTHROPIC_API_KEY`
   - `GOOGLE_SHEETS_SPREADSHEET_ID`
+  - `GOOGLE_SERVICE_ACCOUNT_JSON` (the full contents of your service-account.json — paste as a string)
   - `GOOGLE_PLACES_API_KEY` (temporary, until MarketCheck migration)
   - `MARKETCHECK_API_KEY` (when ready)
 
 ---
 
-## Part 1 — Railway (Backend)
+## Part 1 — Render (Backend)
 
-Railway hosts your Spring Boot Java backend. It reads `railway.toml` from the root of your repo, which already points it to the `backend/` directory.
+Render hosts your Spring Boot Java backend. You configure the build and start commands directly in the Render dashboard.
 
-### Step 1 — Create a Railway account
+### Step 1 — Create a Render account
 
-1. Go to [railway.app](https://railway.app)
-2. Click **Start a New Project**
+1. Go to [render.com](https://render.com)
+2. Click **Get Started**
 3. Sign in with GitHub (recommended — it connects your repos automatically)
-4. Authorize Railway to access your GitHub account
+4. Authorize Render to access your GitHub account
 
-### Step 2 — Create a new project
+### Step 2 — Create a new Web Service
 
-1. After logging in, click **New Project**
-2. Select **Deploy from GitHub repo**
-3. Find and select your OutTheDoorDeals repository
-4. Railway will detect `railway.toml` and configure the build automatically
+1. After logging in, click **New** → **Web Service**
+2. Connect your GitHub account if prompted, then find and select your OutTheDoorDeals repository
+3. Click **Connect**
 
-> Railway reads `railway.toml` at the root of your repo. It already contains:
-> ```toml
-> [build]
-> builder = "NIXPACKS"
->
-> [deploy]
-> startCommand = "java -jar backend/target/*.jar"
-> ```
-> You do not need to change anything.
+### Step 3 — Configure the service
 
-### Step 3 — Set environment variables
+Fill in the following settings on the configuration screen:
 
-1. In your Railway project, click on your service (the card that appeared after linking your repo)
-2. Click the **Variables** tab
-3. Add each variable below by clicking **New Variable**:
+| Setting | Value |
+|---------|-------|
+| **Name** | `outthedoordeals-backend` |
+| **Language** | Docker (auto-selected — leave it) |
+| **Region** | Oregon (US West) — or closest to you |
+| **Branch** | `main` |
+| **Root Directory** | *(leave blank)* |
+| **Dockerfile Path** | `./Dockerfile` (the default — leave it) |
+| **Instance Type** | Free (or Starter at $7/mo for always-on — see Step 7) |
+
+> Render doesn't have a native Java runtime, so it uses Docker. The `Dockerfile` at the repo root handles the two-stage Maven build and produces a minimal JRE image.
+
+### Step 4 — Set environment variables
+
+Scroll down to **Environment Variables** and add each variable:
 
 | Variable name | Value |
 |--------------|-------|
@@ -70,45 +73,43 @@ Railway hosts your Spring Boot Java backend. It reads `railway.toml` from the ro
 | `GOOGLE_PLACES_API_KEY` | your Google Places key |
 | `MARKETCHECK_API_KEY` | your MarketCheck key (add when ready) |
 | `GOOGLE_SHEETS_SPREADSHEET_ID` | the ID from your Google Sheet URL |
-| `GOOGLE_SERVICE_ACCOUNT_JSON` | paste the entire contents of service-account.json here (see note below) |
-| `FRONTEND_URL` | https://outthedoordeals.com |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` | paste the entire contents of service-account.json here |
+| `FRONTEND_URL` | `https://outthedoordeals.com` |
 
-> **About GOOGLE_SERVICE_ACCOUNT_JSON:** Open your `service-account.json` file in a text editor, select all the text, and paste it as the value of this variable. This is safer than uploading the file — it never touches disk. Your backend code should be updated to read this env var instead of reading the file from disk. See the note at the end of this section.
+> **About GOOGLE_SERVICE_ACCOUNT_JSON:** Open your `service-account.json` file in a text editor, select all the text, and paste it as the value of this variable. The backend reads it directly from the environment — no file needed.
 
-4. Click **Deploy** (or it may redeploy automatically after you save variables)
+### Step 5 — Deploy
 
-### Step 4 — Confirm the build succeeded
-
-1. Click the **Deployments** tab
-2. Watch the build log — a successful Spring Boot build ends with:
+1. Click **Create Web Service**
+2. Render starts building. Watch the build log — a successful Spring Boot build ends with:
    ```
    Started OutthedoordealsApplication in X.XXX seconds
    ```
 3. If the build fails, check the log for the error. Common issues:
-   - Missing env variable → add it in the Variables tab and redeploy
-   - Java version mismatch → Railway auto-detects Java 21 from pom.xml, should work
+   - Missing env variable → add it in the **Environment** tab and click **Manual Deploy**
+   - Java version mismatch → Render auto-detects Java 21 from pom.xml, should work
 
-### Step 5 — Get your Railway URL
+### Step 6 — Get your Render URL
 
-1. Click the **Settings** tab on your service
-2. Under **Domains**, copy the auto-generated URL (looks like `https://outthedoordeals-production-xxxx.up.railway.app`)
-3. Save this URL — you will need it for Vercel and for the custom domain step
+1. At the top of your service page, copy the auto-generated URL (looks like `https://outthedoordeals-backend.onrender.com`)
+2. Save this URL — you will need it for Vercel and for the custom domain step
 
-### Step 6 — Add a custom domain (api.outthedoordeals.com)
+### Step 7 — Add a custom domain (api.outthedoordeals.com)
 
-1. In the **Settings** tab → **Domains** section, click **Custom Domain**
-2. Type: `api.outthedoordeals.com`
-3. Railway will show you a CNAME record to add in Cloudflare — save these values:
+1. In your service, click **Settings** → scroll to **Custom Domains**
+2. Click **Add Custom Domain**
+3. Type: `api.outthedoordeals.com` and click **Save**
+4. Render will show you a CNAME record to add in Cloudflare — save these values:
    - **Name:** `api`
-   - **Target:** something like `outthedoordeals-production-xxxx.up.railway.app`
-4. You will add this record in Cloudflare in Part 3
+   - **Target:** something like `outthedoordeals-backend.onrender.com`
+5. You will add this record in Cloudflare in Part 3
 
-### Step 7 — Upgrade to Hobby plan (recommended before demos)
+### Step 8 — Upgrade to Starter plan (recommended before demos)
 
-Railway's free tier sleeps after inactivity, causing 30-second cold starts.
+Render's free tier sleeps after 15 minutes of inactivity, causing cold starts on the next request.
 
-1. Go to **Account Settings** → **Billing**
-2. Upgrade to **Hobby** ($5/month)
+1. In your service, click **Settings** → **Instance Type**
+2. Upgrade to **Starter** ($7/month)
 3. This keeps your backend always-on
 
 ---
@@ -140,7 +141,7 @@ Before clicking Deploy, scroll down to **Environment Variables** and add:
 
 | Variable name | Value |
 |--------------|-------|
-| `NEXT_PUBLIC_API_URL` | your Railway URL from Step 5 above (e.g. `https://outthedoordeals-production-xxxx.up.railway.app`) |
+| `NEXT_PUBLIC_API_URL` | your Render URL from Step 6 above (e.g. `https://outthedoordeals-backend.onrender.com`) |
 
 > Once you set up the custom domain `api.outthedoordeals.com`, come back and update this to `https://api.outthedoordeals.com`.
 
@@ -191,13 +192,13 @@ Click **Add record** for each:
 |------|------|--------|--------------|
 | CNAME | `www` | `cname.vercel-dns.com` | Proxied (orange cloud ON) |
 
-### Step 3 — Add DNS record for Railway (backend)
+### Step 3 — Add DNS record for Render (backend)
 
 | Type | Name | Target | Proxy status |
 |------|------|--------|--------------|
-| CNAME | `api` | your Railway domain (e.g. `outthedoordeals-production-xxxx.up.railway.app`) | DNS only (orange cloud OFF) |
+| CNAME | `api` | your Render domain (e.g. `outthedoordeals-backend.onrender.com`) | DNS only (orange cloud OFF) |
 
-> Set the `api` record to **DNS only** (grey cloud), not proxied. Railway handles its own SSL and proxying through Cloudflare can interfere with it.
+> Set the `api` record to **DNS only** (grey cloud), not proxied. Render handles its own SSL and proxying through Cloudflare can interfere with it.
 
 ### Step 4 — Set up email routing (support@outthedoordeals.com)
 
@@ -242,12 +243,12 @@ After all three platforms are set up:
 ## Troubleshooting
 
 **Backend won't start:**
-- Check Railway logs for the error
-- Most common cause: missing environment variable. Check all vars are set in Railway → Variables tab.
+- Check Render logs (click **Logs** in your service) for the error
+- Most common cause: missing environment variable. Check all vars are set in the **Environment** tab and redeploy.
 
 **Frontend can't reach backend (CORS error in browser console):**
-- Make sure `FRONTEND_URL` in Railway is set to exactly `https://outthedoordeals.com` (no trailing slash)
-- Make sure `NEXT_PUBLIC_API_URL` in Vercel points to the correct Railway URL
+- Make sure `FRONTEND_URL` in Render is set to exactly `https://outthedoordeals.com` (no trailing slash)
+- Make sure `NEXT_PUBLIC_API_URL` in Vercel points to the correct Render URL
 
 **Domain shows "Certificate error" or doesn't load:**
 - DNS changes can take up to 24 hours to propagate globally. Wait and try again.
@@ -257,14 +258,14 @@ After all three platforms are set up:
 - Confirm you clicked the verification link Cloudflare sent to your Gmail
 - Check Cloudflare → Email → Email Routing → the address rule is enabled (toggle should be blue)
 
-**Railway cold start (30-second delay on first request):**
-- Upgrade to Railway Hobby plan ($5/mo) — keeps the backend always-on
+**Render cold start (delay on first request):**
+- Upgrade to the Starter plan ($7/mo) — keeps the backend always-on
 
 ---
 
 ## Environment Variable Reference
 
-### Railway (backend)
+### Render (backend)
 
 | Variable | Description |
 |----------|-------------|
@@ -272,7 +273,7 @@ After all three platforms are set up:
 | `GOOGLE_PLACES_API_KEY` | Google Places key (temporary) |
 | `MARKETCHECK_API_KEY` | MarketCheck key (Phase 1) |
 | `GOOGLE_SHEETS_SPREADSHEET_ID` | Spreadsheet ID from your Sheet's URL |
-| `GOOGLE_SERVICE_ACCOUNT_JSON` | Full contents of service-account.json |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` | Full contents of service-account.json (as a string) |
 | `FRONTEND_URL` | `https://outthedoordeals.com` |
 
 ### Vercel (frontend)

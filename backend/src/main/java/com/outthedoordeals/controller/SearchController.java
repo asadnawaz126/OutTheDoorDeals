@@ -1,6 +1,5 @@
 package com.outthedoordeals.controller;
 
-import com.outthedoordeals.service.DealerLookupService;
 import com.outthedoordeals.service.MarketCheckService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -14,8 +13,7 @@ import java.util.Map;
  * Landing-page preview search.
  *
  * GET /api/search/preview?make=Toyota&model=Camry&year=2025&zipCode=75034
- *   → Returns actual vehicle count from MarketCheck near the zip.
- *     Falls back to Google Places dealer count if MarketCheck is not configured.
+ *   → Returns vehicle and dealer count from MarketCheck near the zip.
  *     Used to show "We found X vehicles at Y dealerships" before checkout.
  */
 @RestController
@@ -24,8 +22,7 @@ import java.util.Map;
 @Slf4j
 public class SearchController {
 
-    private final MarketCheckService  marketCheckService;
-    private final DealerLookupService dealerLookupService; // fallback
+    private final MarketCheckService marketCheckService;
 
     @GetMapping("/preview")
     public ResponseEntity<?> preview(
@@ -45,17 +42,7 @@ public class SearchController {
 
         try {
             int vehicleCount = marketCheckService.countInventory(make, model, zipCode, 50);
-            int dealerCount;
-
-            if (vehicleCount > 0) {
-                // Estimate dealer count from vehicle count (~7 vehicles per dealer on average)
-                dealerCount = Math.max(1, vehicleCount / 7);
-            } else {
-                // MarketCheck not configured or returned nothing — fall back to Google Places
-                int dealers = dealerLookupService.findDealers(make, zipCode, 20).size();
-                dealerCount  = dealers;
-                vehicleCount = dealers * 5; // conservative estimate
-            }
+            int dealerCount  = vehicleCount > 0 ? Math.max(1, vehicleCount / 7) : 0;
 
             Map<String, Object> response = new HashMap<>();
             response.put("dealerCount",           dealerCount);

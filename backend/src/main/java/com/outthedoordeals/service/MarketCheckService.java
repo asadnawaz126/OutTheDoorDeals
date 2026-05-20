@@ -20,7 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * MarketCheck API client — replaces DealerLookupService (Google Places).
+ * MarketCheck API client.
  *
  * Provides:
  *   - searchInventory()   — active car listings near a zip code
@@ -104,7 +104,6 @@ public class MarketCheckService {
 
     /**
      * Find franchised dealers near a zip code.
-     * Used by DealerController as primary source (replaces Google Places).
      */
     public List<Dealer> searchDealers(String make, String zipCode, int radius) {
         if (!isConfigured()) {
@@ -216,7 +215,7 @@ public class MarketCheckService {
         for (JsonNode node : arr) {
             try {
                 Dealer dealer = new Dealer();
-                dealer.setPlaceId(node.path("id").asText(null));  // repurpose placeId for MarketCheck dealer ID
+                dealer.setDealerId(node.path("id").asText(null));
                 dealer.setName(node.path("name").asText(null));
 
                 String street = node.path("street").asText("");
@@ -231,7 +230,7 @@ public class MarketCheckService {
                 String email = node.path("email").asText(null);
                 if (email != null && !email.isBlank()) {
                     dealer.setEmail(email);
-                    dealer.setEmailSource("scraped");
+                    dealer.setEmailSource("marketcheck");
                 } else {
                     dealer.setEmailSource("not_found");
                 }

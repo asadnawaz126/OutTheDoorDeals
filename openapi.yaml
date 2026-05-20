@@ -5,8 +5,8 @@ info:
     AI-powered car deal negotiation assistant.
     Researches current manufacturer incentives and regional deals, generates
     mode-aware negotiation packages (cash / finance / lease), discovers nearby
-    dealerships via Google Places, and sends bulk outreach emails.
-  version: 2.0.0
+    inventory and dealerships via MarketCheck, and logs all activity to Google Sheets.
+  version: 3.0.0
 
 servers:
   - url: http://localhost:8080
@@ -15,10 +15,16 @@ servers:
 tags:
   - name: Leads
     description: Customer intake — runs deal research then generates the negotiation package
+  - name: Discovery
+    description: Inventory search and AI alternative suggestions (Phase 1)
   - name: Dealers
-    description: Discover nearby franchised dealerships and their internet sales emails
+    description: Find nearby franchised dealerships via MarketCheck
+  - name: Search
+    description: Landing page preview — vehicle/dealer count near a zip code
   - name: Negotiation
-    description: Send dealer outreach emails and generate counteroffers
+    description: Generate counteroffers from dealer replies
+  - name: Metrics
+    description: Capture deal outcomes for Phase 5 training data
 
 paths:
 
@@ -36,6 +42,7 @@ paths:
         2. AnthropicService generates a mode-aware negotiation package
            (pricing targets, 4–5 email scripts, red flags, pro tips) enriched
            with the research findings. Result is saved to Google Sheets.
+        When vin and listingSource are provided, the lead originated from /api/discovery/search.
       requestBody:
         required: true
         content:
@@ -94,6 +101,25 @@ paths:
                   timeline: asap
                   customerName: Sara Lee
                   customerEmail: sara@example.com
+              from_discovery:
+                summary: Pre-filled from discovery (VIN known)
+                value:
+                  make: Honda
+                  model: CR-V
+                  trim: EX-L
+                  year: 2022
+                  condition: used
+                  purchaseType: finance
+                  creditScoreTier: good
+                  loanTermMonths: 60
+                  budget: 28000
+                  zipCode: "75034"
+                  hasTradeIn: false
+                  timeline: this_month
+                  customerName: Alex Kim
+                  customerEmail: alex@example.com
+                  vin: "2HKRW2H85NH123456"
+                  listingSource: marketcheck
       responses:
         "200":
           description: Deal package generated
@@ -114,6 +140,120 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  # ── Discovery ────────────────────────────────────────────────────────────────
+
+  /api/discovery/search:
+    post:
+      tags: [Discovery]
+      summary: Search inventory by natural language query or structured filters
+      description: >
+        Two modes — send exactly one of `query` or `filters`:
+
+        **Text/NLP mode** (`query`): CarDiscoveryService passes the query to Claude,
+        which extracts InventorySearchParams. MarketCheck is then searched with those params.
+
+        **Filter mode** (`filters`): Structured InventorySearchParams passed directly
+        to MarketCheck. zipCode is required in both modes.
+
+        Results and parsed params are logged to Google Sheets for Phase 5 NLP training.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DiscoverySearchRequest'
+            examples:
+              nlp:
+                summary: Natural language query
+                value:
+                  query: "used SUV under $20k, under 120k miles near 75034"
+              filters:
+                summary: Structured filters
+                value:
+                  filters:
+                    bodyType: suv
+                    condition: used
+                    maxPrice: 20000
+                    maxMileage: 120000
+                    zipCode: "75034"
+                    radiusMiles: 50
+      responses:
+        "200":
+          description: Matching inventory listings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscoverySearchResponse'
+        "400":
+          description: Missing query/filters or missing zipCode
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/discovery/alternatives:
+    get:
+      tags: [Discovery]
+      summary: Get AI alternative suggestions for a selected listing
+      description: >
+        Claude evaluates the selected vehicle for known reliability issues and
+        price-to-value, then suggests up to 3 alternatives with reasoning.
+        Shown to the user as a dismissible card before they proceed to the intake form.
+        Selections are logged to Google Sheets.
+      parameters:
+        - name: vin
+          in: query
+          required: true
+          schema:
+            type: string
+          example: "2HKRW2H85NH123456"
+        - name: zip
+          in: query
+          required: true
+          schema:
+            type: string
+          example: "75034"
+        - name: make
+          in: query
+          required: true
+          schema:
+            type: string
+          example: Toyota
+        - name: model
+          in: query
+          required: true
+          schema:
+            type: string
+          example: Sienna
+        - name: year
+          in: query
+          required: true
+          schema:
+            type: integer
+          example: 2012
+        - name: condition
+          in: query
+          required: false
+          schema:
+            type: string
+            default: used
+          example: used
+        - name: price
+          in: query
+          required: false
+          schema:
+            type: number
+            format: double
+            default: 0
+          example: 18500
+      responses:
+        "200":
+          description: Alternative vehicle suggestions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlternativesResponse'
+
   # ── Dealers ──────────────────────────────────────────────────────────────────
 
   /api/dealers:
@@ -121,11 +261,8 @@ paths:
       tags: [Dealers]
       summary: Find franchised dealerships near a zip code
       description: >
-        Uses Google Places Text Search + Place Details to find franchised dealers
-        for a given make near the customer's zip code. For each dealer, attempts
-        to discover an internet sales email by scraping contact pages (emailSource:
-        "scraped"), falling back to common patterns like internet@domain.com
-        (emailSource: "pattern"). Returns dealers sorted by Google rating.
+        Uses MarketCheck to find franchised dealers for a given make near the
+        customer's zip code, including internet sales contact info.
       parameters:
         - name: make
           in: query
@@ -147,9 +284,17 @@ paths:
             default: 20
             maximum: 20
           example: 15
+        - name: radius
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 50
+          description: Search radius in miles
+          example: 50
       responses:
         "200":
-          description: List of nearby dealers sorted by rating
+          description: List of nearby dealers
           content:
             application/json:
               schema:
@@ -163,42 +308,68 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         "500":
-          description: Google Places API failure
+          description: Dealer lookup failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  # ── Search ───────────────────────────────────────────────────────────────────
+
+  /api/search/preview:
+    get:
+      tags: [Search]
+      summary: Landing page preview — vehicle and dealer count near a zip
+      description: >
+        Returns estimated vehicle and dealer counts for a given make/model/year near
+        a zip code. Used to show "We found X vehicles at Y dealerships" on the landing
+        page before the user starts the intake flow. Powered by MarketCheck.
+      parameters:
+        - name: make
+          in: query
+          required: true
+          schema:
+            type: string
+          example: Toyota
+        - name: model
+          in: query
+          required: true
+          schema:
+            type: string
+          example: Camry
+        - name: year
+          in: query
+          required: true
+          schema:
+            type: string
+          example: "2025"
+        - name: zipCode
+          in: query
+          required: true
+          schema:
+            type: string
+          example: "75034"
+      responses:
+        "200":
+          description: Vehicle and dealer count estimate
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchPreviewResponse'
+        "400":
+          description: Missing make or zipCode
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "500":
+          description: Search failure
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
   # ── Negotiation ───────────────────────────────────────────────────────────────
-
-  /api/negotiation/outreach:
-    post:
-      tags: [Negotiation]
-      summary: Send bulk dealer outreach emails
-      description: >
-        Sends the negotiation email to one or more dealer email addresses
-        (typically populated from /api/dealers) and logs each send to Google Sheets.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/DealerOutreachRequest'
-            example:
-              leadId: lead-abc-123
-              dealerEmails:
-                - internet@cherryhilltoyota.com
-                - isales@mapleshadeauto.com
-              subject: "Out-the-door price request — 2025 Camry XSE V6"
-              emailBody: "Hi, I'm ready to purchase a 2025 Camry XSE V6 this month..."
-              scriptStage: INITIAL
-      responses:
-        "200":
-          description: Outreach results summary
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OutreachResponse'
 
   /api/negotiation/counteroffer:
     post:
@@ -232,6 +403,51 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         "500":
           description: Claude API failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  # ── Metrics ───────────────────────────────────────────────────────────────────
+
+  /api/metrics/outcome:
+    post:
+      tags: [Metrics]
+      summary: Log how a deal ended
+      description: >
+        Called by the result page "How did the deal go?" form. Logs the deal
+        outcome to Google Sheets for Phase 5 training data collection.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MetricsOutcomeRequest'
+            examples:
+              closed:
+                summary: Deal closed
+                value:
+                  leadId: "a1b2c3d4-..."
+                  outcome: closed
+                  finalPrice: 34200
+              walked:
+                summary: Walked away
+                value:
+                  leadId: "a1b2c3d4-..."
+                  outcome: walked
+      responses:
+        "200":
+          description: Outcome logged
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: logged
+        "400":
+          description: Missing leadId/outcome or invalid outcome value
           content:
             application/json:
               schema:
@@ -321,32 +537,69 @@ components:
         customerPhone:
           type: string
           example: "310-555-0100"
+        vin:
+          type: string
+          description: "(optional) VIN of the specific listing selected in /discover — pre-fills the intake form"
+          example: "2HKRW2H85NH123456"
+        listingSource:
+          type: string
+          enum: [marketcheck]
+          description: "(optional) Where the listing came from — set when vin is provided"
+          example: marketcheck
 
-    DealerOutreachRequest:
+    DiscoverySearchRequest:
       type: object
-      required: [leadId, dealerEmails, subject, emailBody]
+      description: Provide exactly one of `query` (text/NLP mode) or `filters` (structured mode)
       properties:
-        leadId:
+        query:
           type: string
-          example: lead-abc-123
-        dealerEmails:
-          type: array
-          minItems: 1
-          items:
-            type: string
-            format: email
-          example: [internet@cherryhilltoyota.com, isales@mapleshadeauto.com]
-        subject:
+          description: Natural language search — Claude extracts structured params from this
+          example: "used SUV under $20k, under 120k miles near 75034"
+        filters:
+          $ref: '#/components/schemas/InventorySearchParams'
+
+    InventorySearchParams:
+      type: object
+      properties:
+        make:
           type: string
-          example: "Out-the-door price request — 2025 Camry XSE V6"
-        emailBody:
+          example: Honda
+        model:
           type: string
-          description: Full email body (typically scriptInitialOutreach from DealPackage)
-        scriptStage:
+          example: CR-V
+        bodyType:
           type: string
-          enum: [INITIAL, PUSHBACK, LEVERAGE, CLOSE]
-          description: Negotiation stage this email belongs to (optional, for Sheets logging)
-          example: INITIAL
+          enum: [suv, sedan, truck, minivan, coupe, hatchback, convertible]
+          example: suv
+        condition:
+          type: string
+          enum: [new, used, cpo]
+          example: used
+        minYear:
+          type: integer
+          example: 2018
+        maxYear:
+          type: integer
+          example: 2023
+        minPrice:
+          type: number
+          format: double
+          example: 10000
+        maxPrice:
+          type: number
+          format: double
+          example: 20000
+        maxMileage:
+          type: integer
+          example: 120000
+        zipCode:
+          type: string
+          example: "75034"
+        radiusMiles:
+          type: integer
+          description: "Max 100 miles on MarketCheck free tier"
+          enum: [25, 50, 100]
+          example: 50
 
     CounterOfferRequest:
       type: object
@@ -361,6 +614,23 @@ components:
         carSummary:
           type: string
           example: "2025 Toyota Camry XSE V6 (New)"
+
+    MetricsOutcomeRequest:
+      type: object
+      required: [leadId, outcome]
+      properties:
+        leadId:
+          type: string
+          example: "a1b2c3d4-..."
+        outcome:
+          type: string
+          enum: [closed, ongoing, walked]
+          example: closed
+        finalPrice:
+          type: number
+          format: double
+          description: "(optional) Final OTD price when outcome is 'closed'"
+          example: 34200
 
     # ── Response models ─────────────────────────────────────────────────────────
 
@@ -467,6 +737,137 @@ components:
             type: string
           example: ["End of month = more motivated dealers", "Never reveal your target payment on the floor"]
 
+    DiscoverySearchResponse:
+      type: object
+      properties:
+        listings:
+          type: array
+          items:
+            $ref: '#/components/schemas/CarListing'
+        count:
+          type: integer
+          example: 14
+        params:
+          $ref: '#/components/schemas/InventorySearchParams'
+
+    CarListing:
+      type: object
+      description: A vehicle listing from MarketCheck inventory (or private party in Phase 4)
+      properties:
+        vin:
+          type: string
+          example: "2HKRW2H85NH123456"
+        year:
+          type: integer
+          example: 2022
+        make:
+          type: string
+          example: Honda
+        model:
+          type: string
+          example: CR-V
+        trim:
+          type: string
+          example: EX-L
+        condition:
+          type: string
+          enum: [new, used, cpo]
+          example: used
+        price:
+          type: number
+          format: double
+          nullable: true
+          example: 27500
+        mileage:
+          type: integer
+          nullable: true
+          example: 34200
+        exteriorColor:
+          type: string
+          nullable: true
+          example: "Sonic Gray Pearl"
+        dealerId:
+          type: string
+          nullable: true
+          example: "mktchk-dealer-8821"
+        dealerName:
+          type: string
+          nullable: true
+          example: "AutoNation Honda Frisco"
+        dealerPhone:
+          type: string
+          nullable: true
+          example: "(972) 555-0100"
+        dealerAddress:
+          type: string
+          nullable: true
+          example: "6777 State Hwy 121, Frisco, TX 75034"
+        dealerDistance:
+          type: number
+          format: double
+          nullable: true
+          description: Miles from the search zip code
+          example: 4.7
+        listingUrl:
+          type: string
+          nullable: true
+          example: "https://www.autonation.com/cars-for-sale/details/..."
+        imageUrl:
+          type: string
+          nullable: true
+          example: "https://img.marketcheck.com/..."
+        daysOnMarket:
+          type: integer
+          nullable: true
+          example: 22
+        source:
+          type: string
+          enum: [marketcheck, private]
+          example: marketcheck
+
+    AlternativesResponse:
+      type: object
+      properties:
+        alternatives:
+          type: array
+          items:
+            type: object
+            properties:
+              year:
+                type: integer
+                example: 2013
+              make:
+                type: string
+                example: Honda
+              model:
+                type: string
+                example: Odyssey
+              reason:
+                type: string
+                example: "Better reliability record than the 2012 Sienna; comparable pricing in your area"
+
+    SearchPreviewResponse:
+      type: object
+      properties:
+        dealerCount:
+          type: integer
+          example: 5
+        estimatedVehicleCount:
+          type: integer
+          example: 35
+        make:
+          type: string
+          example: Toyota
+        model:
+          type: string
+          example: Camry
+        year:
+          type: string
+          example: "2025"
+        zipCode:
+          type: string
+          example: "75034"
+
     DealContext:
       type: object
       description: Current deal intelligence researched by Claude before generating the package
@@ -561,10 +962,11 @@ components:
       type: object
       description: A franchised dealership near the customer's zip code
       properties:
-        placeId:
+        dealerId:
           type: string
-          description: Google Places unique ID
-          example: "ChIJN1t_tDeuEmsRUsoyG83frY4"
+          nullable: true
+          description: MarketCheck dealer ID
+          example: "mktchk-dealer-4421"
         name:
           type: string
           example: "Cherry Hill Toyota"
@@ -582,15 +984,18 @@ components:
         email:
           type: string
           nullable: true
-          description: Internet sales email (scraped or pattern-guessed)
+          description: Internet sales email
           example: "internet@cherryhilltoyota.com"
         emailSource:
           type: string
-          enum: [scraped, pattern, not_found]
+          nullable: true
+          enum: [marketcheck, scraped, pattern, not_found]
           description: >
-            scraped = found via contact page; pattern = guessed as internet@domain.com;
+            marketcheck = provided directly by MarketCheck;
+            scraped = found via contact page scrape;
+            pattern = guessed as internet@domain.com;
             not_found = no email discovered
-          example: scraped
+          example: marketcheck
         distanceMiles:
           type: number
           format: double
@@ -605,24 +1010,6 @@ components:
           type: integer
           nullable: true
           example: 1842
-
-    OutreachResponse:
-      type: object
-      properties:
-        sent:
-          type: integer
-          example: 8
-        failed:
-          type: integer
-          example: 2
-        failedEmails:
-          type: array
-          items:
-            type: string
-          example: ["bademail@dealer.com"]
-        message:
-          type: string
-          example: "Sent 8/10 emails successfully"
 
     CounterOfferResponse:
       type: object

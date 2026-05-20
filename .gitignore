@@ -12,3 +12,9 @@ frontend/.env.local
 .DS_Store
 *.env
 *.log
+
+# IDE
+.idea/
+
+# Build artifacts
+frontend/tsconfig.tsbuildinfo
