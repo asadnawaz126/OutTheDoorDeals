@@ -13,10 +13,11 @@ import com.google.auth.oauth2.GoogleCredentials;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -39,9 +40,6 @@ public class GoogleSheetsService {
     @Value("${google.sheets.spreadsheet-id}")
     private String spreadsheetId;
 
-    @Value("${google.sheets.credentials-path}")
-    private Resource credentialsResource;
-
     private Sheets sheetsService;
 
     private static final String APPLICATION_NAME = "CardealAI";
@@ -51,8 +49,13 @@ public class GoogleSheetsService {
     @PostConstruct
     public void init() {
         try {
+            String credentialsJson = System.getenv("GOOGLE_SERVICE_ACCOUNT_JSON");
+            if (credentialsJson == null || credentialsJson.isBlank()) {
+                log.warn("GOOGLE_SERVICE_ACCOUNT_JSON not set — Google Sheets will be disabled");
+                return;
+            }
             GoogleCredentials credentials = GoogleCredentials
-                    .fromStream(credentialsResource.getInputStream())
+                    .fromStream(new ByteArrayInputStream(credentialsJson.getBytes(StandardCharsets.UTF_8)))
                     .createScoped(Collections.singleton(SheetsScopes.SPREADSHEETS));
 
             sheetsService = new Sheets.Builder(
