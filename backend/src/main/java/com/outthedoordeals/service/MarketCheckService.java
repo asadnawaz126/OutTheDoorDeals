@@ -8,9 +8,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
@@ -48,15 +45,11 @@ public class MarketCheckService {
 
     // ─── Private helpers ─────────────────────────────────────────────────────────
 
-    /** API key in header, never in URL, to avoid log/proxy leakage. */
-    private HttpEntity<Void> authHeaders() {
-        HttpHeaders headers = new HttpHeaders();
-        headers.set("x-api-key", apiKey);
-        return new HttpEntity<>(headers);
-    }
-
     private String get(String url) {
-        ResponseEntity<String> res = restTemplate.exchange(url, HttpMethod.GET, authHeaders(), String.class);
+        String authedUrl = UriComponentsBuilder.fromUriString(url)
+                .queryParam("api_key", apiKey)
+                .build().toUriString();
+        ResponseEntity<String> res = restTemplate.getForEntity(authedUrl, String.class);
         return res.getBody();
     }
 
