@@ -13,7 +13,7 @@ import java.util.Map;
 /**
  * Dealer discovery endpoints.
  *
- * GET /api/dealers?make=Toyota&zipCode=07030&maxResults=20&radius=50
+ * GET /api/dealers?make=Toyota&zipCode=07030&maxResults=50&radius=50
  */
 @RestController
 @RequestMapping("/api/dealers")
