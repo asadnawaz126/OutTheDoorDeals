@@ -91,7 +91,7 @@ public class MarketCheckService {
         }
     }
 
-    public List<Dealer> searchDealers(String make, String zipCode, int radius) {
+    public List<Dealer> searchDealers(String make, String zipCode, int radius, int rows) {
         if (!isConfigured()) {
             log.warn("MarketCheck API key not configured — skipping dealer search");
             return List.of();
@@ -99,7 +99,7 @@ public class MarketCheckService {
 
         UriComponentsBuilder b = UriComponentsBuilder.fromHttpUrl(baseUrl + "/dealerships/car")
                 .queryParam("radius", Math.min(radius, FREE_TIER_RADIUS_CAP))
-                .queryParam("rows",   20);
+                .queryParam("rows",   rows);
 
         Coordinates coords = geocodingService.toCoordinates(zipCode);
         if (coords != null) {

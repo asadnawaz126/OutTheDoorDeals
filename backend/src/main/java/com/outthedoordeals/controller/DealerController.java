@@ -40,7 +40,7 @@ public class DealerController {
         log.info("Dealer lookup: make={}, zip={}, radius={}", make, zipCode, radius);
 
         try {
-            List<Dealer> dealers = marketCheckService.searchDealers(make, zipCode, radius);
+            List<Dealer> dealers = marketCheckService.searchDealers(make, zipCode, radius, maxResults);
             return ResponseEntity.ok(dealers);
         } catch (Exception e) {
             log.error("Dealer lookup failed: {}", e.getMessage(), e);
