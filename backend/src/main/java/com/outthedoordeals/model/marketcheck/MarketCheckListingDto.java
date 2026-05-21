@@ -1,0 +1,21 @@
+package com.outthedoordeals.model.marketcheck;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.Data;
+
+@Data
+@JsonIgnoreProperties(ignoreUnknown = true)
+public class MarketCheckListingDto {
+    private String                  vin;
+    private MarketCheckBuildDto     build;
+
+    @JsonProperty("car_type")
+    private String carType;
+
+    private Double                  price;
+    private Integer                 miles;
+    private Integer                 dom;
+    private MarketCheckDealerInfoDto dealer;
+    private MarketCheckMediaDto     media;
+}

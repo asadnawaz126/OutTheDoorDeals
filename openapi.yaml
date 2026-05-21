@@ -965,14 +965,14 @@ components:
         dealerId:
           type: string
           nullable: true
-          description: MarketCheck dealer ID
-          example: "mktchk-dealer-4421"
+          description: MarketCheck dealer ID (mc_dealer_id)
+          example: "12345"
         name:
           type: string
           example: "Cherry Hill Toyota"
         address:
           type: string
-          example: "2200 NJ-70, Cherry Hill, NJ 08002, USA"
+          example: "2200 NJ-70, Cherry Hill, NJ 08002"
         phone:
           type: string
           nullable: true
@@ -980,36 +980,18 @@ components:
         website:
           type: string
           nullable: true
-          example: "https://www.cherryhilltoyota.com"
+          description: Dealer inventory URL (inventory_url)
+          example: "https://www.cherryhilltoyota.com/inventory"
         email:
           type: string
           nullable: true
-          description: Internet sales email
+          description: Internet sales email (seller_email)
           example: "internet@cherryhilltoyota.com"
         emailSource:
           type: string
-          nullable: true
-          enum: [marketcheck, scraped, pattern, not_found]
-          description: >
-            marketcheck = provided directly by MarketCheck;
-            scraped = found via contact page scrape;
-            pattern = guessed as internet@domain.com;
-            not_found = no email discovered
+          enum: [marketcheck, not_found]
+          description: marketcheck = provided by MarketCheck; not_found = no email on record
           example: marketcheck
-        distanceMiles:
-          type: number
-          format: double
-          nullable: true
-          example: 4.2
-        rating:
-          type: number
-          format: double
-          nullable: true
-          example: 4.3
-        userRatingsTotal:
-          type: integer
-          nullable: true
-          example: 1842
 
     CounterOfferResponse:
       type: object

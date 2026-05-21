@@ -77,9 +77,7 @@ type Dealer = {
   phone: string | null
   website: string | null
   email: string | null
-  emailSource: 'scraped' | 'pattern' | 'not_found'
-  rating: number | null
-  userRatingsTotal: number | null
+  emailSource: 'marketcheck' | 'not_found'
 }
 
 const fmt = (n: number) =>
@@ -314,9 +312,6 @@ function DealerOutreachSection({
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-semibold text-sm text-gray-800">{dealer.name}</span>
-                      {dealer.rating && (
-                        <span className="text-xs text-yellow-600">★ {dealer.rating.toFixed(1)}</span>
-                      )}
                       {emailBadge(dealer.emailSource)}
                     </div>
                     <p className="text-xs text-gray-500 truncate mt-0.5">{dealer.address}</p>
