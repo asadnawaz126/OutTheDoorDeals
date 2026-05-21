@@ -7,6 +7,7 @@ import com.outthedoordeals.model.Dealer;
 import com.outthedoordeals.model.InventorySearchParams;
 import com.outthedoordeals.model.marketcheck.MarketCheckDealerDto;
 import com.outthedoordeals.model.marketcheck.MarketCheckListingDto;
+import com.outthedoordeals.service.GeocodingService.Coordinates;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -44,10 +45,11 @@ public class MarketCheckService {
     @Value("${marketcheck.api.url}")
     private String baseUrl;
 
-    private final RestTemplate    restTemplate;
-    private final ObjectMapper    objectMapper;
+    private final RestTemplate     restTemplate;
+    private final ObjectMapper     objectMapper;
     private final CarListingMapper carListingMapper;
-    private final DealerMapper    dealerMapper;
+    private final DealerMapper     dealerMapper;
+    private final GeocodingService geocodingService;
 
     // ─── Public methods ───────────────────────────────────────────────────────────
 
@@ -96,9 +98,18 @@ public class MarketCheckService {
         }
 
         UriComponentsBuilder b = UriComponentsBuilder.fromHttpUrl(baseUrl + "/dealerships/car")
-                .queryParam("zip",    zipCode)
                 .queryParam("radius", Math.min(radius, FREE_TIER_RADIUS_CAP))
                 .queryParam("rows",   20);
+
+        Coordinates coords = geocodingService.toCoordinates(zipCode);
+        if (coords != null) {
+            b.queryParam("latitude",  coords.latitude());
+            b.queryParam("longitude", coords.longitude());
+        } else {
+            log.warn("Geocoding failed for zip={} — falling back to zip param", zipCode);
+            b.queryParam("zip", zipCode);
+        }
+
         if (make != null && !make.isBlank()) b.queryParam("make", make);
 
         try {
