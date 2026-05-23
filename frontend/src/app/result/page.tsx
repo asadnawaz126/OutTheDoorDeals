@@ -237,10 +237,8 @@ function DealerOutreachSection({
   }
 
   const emailBadge = (source: Dealer['emailSource']) => {
-    if (source === 'scraped')
+    if (source === 'marketcheck')
       return <span className="text-xs bg-green-100 text-green-700 px-1.5 py-0.5 rounded">verified</span>
-    if (source === 'pattern')
-      return <span className="text-xs bg-yellow-100 text-yellow-700 px-1.5 py-0.5 rounded">pattern</span>
     return <span className="text-xs bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded">no email</span>
   }
 

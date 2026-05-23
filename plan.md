@@ -65,7 +65,7 @@ Result page
 | `GOOGLE_SHEETS_SPREADSHEET_ID` | GoogleSheetsService | Live |
 | `GOOGLE_SERVICE_ACCOUNT_JSON` | GoogleSheetsService | Live |
 | ~~`MAIL_USERNAME` / `MAIL_PASSWORD`~~ | ~~EmailService (Gmail SMTP)~~ | **Remove** — backend email sending replaced by customer mailto links |
-| `SWOOPA_API_KEY` | PrivateListingService | Needed for Phase 4 |
+| `PRIVATE_LISTINGS_API_KEY` | PrivateListingService | TBD — data source not yet chosen for Phase 4 |
 
 > Google Places API is being retired from this project in Phase 1. MarketCheck provides dealer contact info, inventory data, and pricing — all in one API.
 >
@@ -252,9 +252,11 @@ String nodeType      // "opening" | "pushback" | "objection" | "close" | "win"
 ### Phase 4 — Private Party + Enthusiast Search
 *Expands beyond franchised dealerships. Build after Phase 1 is validated.*
 
-#### Swoopa Integration
+> **Note:** Swoopa is consumer-facing with no public API — not usable. Private listing data source TBD before Phase 4 begins. Candidates to evaluate: MarketCheck FSBO endpoint (`/v2/search/car/fsbo/active`), AutoTempest API, or a direct scraping arrangement. Do not implement until a viable source is confirmed.
 
-- `PrivateListingService.java` calls Swoopa → Facebook Marketplace + Craigslist + OfferUp
+#### Private Party Listings
+
+- `PrivateListingService.java` calls TBD data source → private seller listings
 - Returns `List<CarListing>` with `source = "private"`, merged into discovery results
 - Enthusiast mode: "Expand search nationwide" toggle, radius includes Canada
 - Results flagged: "Listed privately — [X miles away]"
@@ -313,17 +315,21 @@ Each user session makes two Claude calls:
 | **Claude Haiku 4.5** | $1.00 | $5.00 | $0.017 |
 | **GPT-4o** | $2.50 | $10.00 | $0.036 |
 | **GPT-4o mini** | $0.15 | $0.60 | $0.002 |
+| **Gemini 2.5 Pro** | $1.25 | $10.00 | $0.029 |
 | **Gemini 2.5 Flash** | $0.30 | $2.50 | $0.007 |
+| **Gemini 2.0 Flash** | $0.10 | $0.40 | $0.001 |
 | **DeepSeek V4** | $0.30 | $0.50 | $0.003 |
 | **Llama 4 (Groq)** | $0.11 | $0.34 | $0.001 |
 
+> Gemini 2.5 Pro input pricing applies to prompts ≤200K tokens; $2.50/1M above that threshold (not relevant at OTTD's current session sizes). Gemini 2.0 Flash and 2.5 Flash pricing shown for non-thinking mode.
+
 ### Cost at Scale
 
-| Sessions/month | Sonnet 4.6 | Haiku 4.5 | GPT-4o mini |
-|---------------|-----------|-----------|-------------|
-| 100 | $4.95 | $1.65 | $0.21 |
-| 1,000 | $49.50 | $16.50 | $2.10 |
-| 10,000 | $495 | $165 | $21 |
+| Sessions/month | Sonnet 4.6 | Haiku 4.5 | Gemini 2.5 Flash | Gemini 2.0 Flash | GPT-4o mini |
+|---------------|-----------|-----------|-----------------|-----------------|-------------|
+| 100 | $4.95 | $1.65 | $0.70 | $0.14 | $0.21 |
+| 1,000 | $49.50 | $16.50 | $7.00 | $1.42 | $2.10 |
+| 10,000 | $495 | $165 | $70 | $14 | $21 |
 
 ### Model Recommendation
 
