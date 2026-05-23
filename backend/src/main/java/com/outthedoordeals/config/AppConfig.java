@@ -20,7 +20,7 @@ public class AppConfig {
     public RestTemplate restTemplate() {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(5_000);
-        factory.setReadTimeout(15_000);
+        factory.setReadTimeout(45_000);
         return new RestTemplate(factory);
     }
 
