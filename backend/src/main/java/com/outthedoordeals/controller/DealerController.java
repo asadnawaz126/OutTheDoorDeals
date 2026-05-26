@@ -25,10 +25,12 @@ public class DealerController {
 
     @GetMapping
     public ResponseEntity<?> findDealers(
-            @RequestParam                   String make,
-            @RequestParam                   String zipCode,
-            @RequestParam(defaultValue = "20") int maxResults,
-            @RequestParam(defaultValue = "50") int radius) {
+            @RequestParam                        String  make,
+            @RequestParam                        String  zipCode,
+            @RequestParam(required = false)      String  model,
+            @RequestParam(required = false)      Integer year,
+            @RequestParam(required = false)      String  condition,
+            @RequestParam(defaultValue = "50")   int     radius) {
 
         if (make == null || make.isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("error", "make is required"));
@@ -37,10 +39,11 @@ public class DealerController {
             return ResponseEntity.badRequest().body(Map.of("error", "zipCode is required"));
         }
 
-        log.info("Dealer lookup: make={}, zip={}, radius={}", make, zipCode, radius);
+        log.info("Dealer lookup: make={}, model={}, year={}, zip={}, radius={}", make, model, year, zipCode, radius);
 
         try {
-            List<Dealer> dealers = marketCheckService.searchDealers(make, zipCode, radius, maxResults);
+            List<Dealer> dealers = marketCheckService.searchDealersWithInventory(
+                    make, model, year, condition, zipCode, radius);
             return ResponseEntity.ok(dealers);
         } catch (Exception e) {
             log.error("Dealer lookup failed: {}", e.getMessage(), e);

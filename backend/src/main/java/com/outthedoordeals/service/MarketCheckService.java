@@ -1,13 +1,10 @@
 package com.outthedoordeals.service;
 
 import com.outthedoordeals.mapper.CarListingMapper;
-import com.outthedoordeals.mapper.DealerMapper;
 import com.outthedoordeals.model.CarListing;
 import com.outthedoordeals.model.Dealer;
 import com.outthedoordeals.model.InventorySearchParams;
-import com.outthedoordeals.model.marketcheck.MarketCheckDealerDto;
 import com.outthedoordeals.model.marketcheck.MarketCheckListingDto;
-import com.outthedoordeals.service.GeocodingService.Coordinates;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -19,15 +16,17 @@ import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * MarketCheck API client.
  *
  * Provides:
- *   - searchInventory()  — active car listings near a zip code
- *   - searchDealers()    — franchised dealers near a zip code
- *   - countInventory()   — total matching listings (landing page preview)
+ *   - searchInventory()             — active car listings near a zip code
+ *   - searchDealersWithInventory()  — dealers that have the specific car in stock
+ *   - countInventory()              — total matching listings (landing page preview)
  *
  * Free tier: 500 calls/month, 100-mile radius limit, 5 calls/sec.
  * API docs: https://docs.marketcheck.com
@@ -48,8 +47,6 @@ public class MarketCheckService {
     private final RestTemplate     restTemplate;
     private final ObjectMapper     objectMapper;
     private final CarListingMapper carListingMapper;
-    private final DealerMapper     dealerMapper;
-    private final GeocodingService geocodingService;
 
     // ─── Public methods ───────────────────────────────────────────────────────────
 
@@ -91,43 +88,45 @@ public class MarketCheckService {
         }
     }
 
-    public List<Dealer> searchDealers(String make, String zipCode, int radius, int rows) {
-        if (!isConfigured()) {
-            log.warn("MarketCheck API key not configured — skipping dealer search");
-            return List.of();
+    /**
+     * Returns dealers that actually have the specified vehicle in stock near zipCode.
+     * Uses inventory search and deduplicates by dealer ID, preserving distance order.
+     */
+    public List<Dealer> searchDealersWithInventory(String make, String model,
+                                                    Integer year, String condition,
+                                                    String zipCode, int radius) {
+        InventorySearchParams params = new InventorySearchParams();
+        params.setMake(make);
+        params.setModel(model);
+        if (year != null) {
+            params.setMinYear(year);
+            params.setMaxYear(year);
         }
+        params.setCondition(condition);
+        params.setZipCode(zipCode);
+        params.setRadiusMiles(radius);
 
-        UriComponentsBuilder b = UriComponentsBuilder.fromHttpUrl(baseUrl + "/dealerships/car")
-                .queryParam("radius", Math.min(radius, FREE_TIER_RADIUS_CAP))
-                .queryParam("rows",   rows);
-
-        Coordinates coords = geocodingService.toCoordinates(zipCode);
-        if (coords != null) {
-            b.queryParam("latitude",  coords.latitude());
-            b.queryParam("longitude", coords.longitude());
-        } else {
-            log.warn("Geocoding failed for zip={} — falling back to zip param", zipCode);
-            b.queryParam("zip", zipCode);
-        }
-
-        if (make != null && !make.isBlank()) b.queryParam("make", make);
-
-        try {
-            log.info("MarketCheck dealer search: zip={}, make={}", zipCode, make);
-            JsonNode root = fetch(b.build().toUriString());
-            List<Dealer> dealers = new ArrayList<>();
-            for (JsonNode node : root.path("mc_dealerships")) {
-                dealers.add(dealerMapper.toDealer(objectMapper.treeToValue(node, MarketCheckDealerDto.class)));
-            }
-            log.info("MarketCheck returned {} dealers", dealers.size());
-            return dealers;
-        } catch (Exception e) {
-            log.error("MarketCheck dealer search failed: {}", e.getMessage(), e);
-            return List.of();
-        }
+        return searchInventory(params).stream()
+                .filter(l -> l.getDealerId() != null && l.getDealerName() != null)
+                .collect(Collectors.toMap(
+                        CarListing::getDealerId,
+                        l -> {
+                            Dealer d = new Dealer();
+                            d.setDealerId(l.getDealerId());
+                            d.setName(l.getDealerName());
+                            d.setAddress(l.getDealerAddress());
+                            d.setPhone(l.getDealerPhone());
+                            d.setEmailSource("not_found");
+                            return d;
+                        },
+                        (existing, dupe) -> existing,  // keep first (closest)
+                        LinkedHashMap::new
+                ))
+                .values().stream()
+                .toList();
     }
 
-    public int countInventory(String make, String model, String zipCode, int radius) {
+    public int countInventory(String make, String model, Integer year, String zipCode, int radius) {
         if (!isConfigured()) return 0;
 
         UriComponentsBuilder b = UriComponentsBuilder.fromHttpUrl(baseUrl + "/search/car/active")
@@ -135,8 +134,10 @@ public class MarketCheckService {
                 .queryParam("radius", Math.min(radius, FREE_TIER_RADIUS_CAP))
                 .queryParam("rows",   1)
                 .queryParam("start",  0);
-        if (make  != null && !make.isBlank())  b.queryParam("make",  make);
-        if (model != null && !model.isBlank()) b.queryParam("model", model);
+        if (make  != null && !make.isBlank())  b.queryParam("make",     make);
+        if (model != null && !model.isBlank()) b.queryParam("model",    model);
+        if (year  != null)                     b.queryParam("year_min", year)
+                                                .queryParam("year_max", year);
 
         try {
             return fetch(b.build().toUriString()).path("num_found").asInt(0);
