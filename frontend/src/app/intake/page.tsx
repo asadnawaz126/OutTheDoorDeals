@@ -3,6 +3,7 @@
 import { Suspense } from 'react'
 import { useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
+import { trimStrings } from '@/lib/trim'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080'
 
@@ -99,15 +100,16 @@ function IntakeForm() {
     setLoadingStep('Researching current deals in your area…')
 
     try {
+      const f = trimStrings(form)
       const payload = {
-        ...form,
-        year: parseInt(form.year),
-        budget: parseFloat(form.budget),
-        maxMonthlyPayment: form.maxMonthlyPayment ? parseFloat(form.maxMonthlyPayment) : null,
-        loanTermMonths: form.purchaseType === 'finance' ? parseInt(form.loanTermMonths) : null,
-        leaseTermMonths: form.purchaseType === 'lease' ? parseInt(form.leaseTermMonths) : null,
-        preferredMileage: form.purchaseType === 'lease' ? parseInt(form.preferredMileage) : null,
-        creditScoreTier: form.purchaseType === 'finance' ? form.creditScoreTier : null,
+        ...f,
+        year: parseInt(f.year),
+        budget: parseFloat(f.budget),
+        maxMonthlyPayment: f.maxMonthlyPayment ? parseFloat(f.maxMonthlyPayment) : null,
+        loanTermMonths: f.purchaseType === 'finance' ? parseInt(f.loanTermMonths) : null,
+        leaseTermMonths: f.purchaseType === 'lease' ? parseInt(f.leaseTermMonths) : null,
+        preferredMileage: f.purchaseType === 'lease' ? parseInt(f.preferredMileage) : null,
+        creditScoreTier: f.purchaseType === 'finance' ? f.creditScoreTier : null,
       }
 
       // Simulate phase label switch after a moment
@@ -126,7 +128,13 @@ function IntakeForm() {
 
       const dealPackage = await res.json()
       sessionStorage.setItem('dealPackage', JSON.stringify(dealPackage))
-      sessionStorage.setItem('leadMeta', JSON.stringify({ make: form.make, zipCode: form.zipCode }))
+      sessionStorage.setItem('leadMeta', JSON.stringify({
+        make:      f.make,
+        model:     f.model,
+        year:      f.year,
+        condition: f.condition,
+        zipCode:   f.zipCode,
+      }))
       router.push('/result')
 
     } catch (err: unknown) {

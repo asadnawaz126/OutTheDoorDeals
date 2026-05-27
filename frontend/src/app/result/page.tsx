@@ -71,7 +71,7 @@ type DealPackage = {
 }
 
 type Dealer = {
-  placeId: string
+  dealerId: string
   name: string
   address: string
   phone: string | null
@@ -192,10 +192,16 @@ function DealOutcomeSection({ leadId }: { leadId: string }) {
 function DealerOutreachSection({
   pkg,
   make,
+  model,
+  year,
+  condition,
   zipCode,
 }: {
   pkg: DealPackage
   make: string
+  model?: string
+  year?: string
+  condition?: string
   zipCode: string
 }) {
   const [dealers, setDealers] = useState<Dealer[]>([])
@@ -208,9 +214,11 @@ function DealerOutreachSection({
     setLoading(true)
     setSearched(false)
     try {
-      const res = await fetch(
-        `${API_URL}/api/dealers?make=${encodeURIComponent(make)}&zipCode=${encodeURIComponent(zipCode)}&maxResults=20`
-      )
+      const qs = new URLSearchParams({ make: make.trim(), zipCode: zipCode.trim() })
+      if (model?.trim())     qs.set('model', model.trim())
+      if (year?.trim())      qs.set('year', year.trim())
+      if (condition?.trim()) qs.set('condition', condition.trim())
+      const res = await fetch(`${API_URL}/api/dealers?${qs.toString()}`)
       const data = await res.json()
       setDealers(Array.isArray(data) ? data : [])
     } catch {
@@ -222,12 +230,12 @@ function DealerOutreachSection({
   }
 
   const getEmail = (dealer: Dealer) =>
-    editingEmail[dealer.placeId] !== undefined ? editingEmail[dealer.placeId] : (dealer.email ?? '')
+    editingEmail[dealer.dealerId] !== undefined ? editingEmail[dealer.dealerId] : (dealer.email ?? '')
 
-  const copyEmail = (placeId: string, email: string) => {
+  const copyEmail = (dealerId: string, email: string) => {
     navigator.clipboard.writeText(email)
-    setCopied(prev => ({ ...prev, [placeId]: true }))
-    setTimeout(() => setCopied(prev => ({ ...prev, [placeId]: false })), 2000)
+    setCopied(prev => ({ ...prev, [dealerId]: true }))
+    setTimeout(() => setCopied(prev => ({ ...prev, [dealerId]: false })), 2000)
   }
 
   const mailtoLink = (email: string) => {
@@ -300,11 +308,12 @@ function DealerOutreachSection({
 
           <div className="space-y-2 mb-2 max-h-96 overflow-y-auto pr-1">
             {dealers.map(dealer => {
-              const email = getEmail(dealer)
+              const rawEmail = getEmail(dealer)
+              const email = rawEmail.trim()
               const hasEmail = email.includes('@')
               return (
                 <div
-                  key={dealer.placeId}
+                  key={dealer.dealerId}
                   className="flex items-start gap-3 p-3 rounded-xl border border-gray-100 bg-gray-50"
                 >
                   <div className="flex-1 min-w-0">
@@ -319,19 +328,19 @@ function DealerOutreachSection({
                       <input
                         type="email"
                         placeholder="internet@dealership.com"
-                        value={email}
+                        value={rawEmail}
                         onChange={e =>
-                          setEditingEmail(prev => ({ ...prev, [dealer.placeId]: e.target.value }))
+                          setEditingEmail(prev => ({ ...prev, [dealer.dealerId]: e.target.value }))
                         }
                         className="text-xs border border-gray-200 rounded px-2 py-1 w-52 focus:outline-none focus:ring-1 focus:ring-green-400 bg-white"
                       />
                       {hasEmail && (
                         <>
                           <button
-                            onClick={() => copyEmail(dealer.placeId, email)}
+                            onClick={() => copyEmail(dealer.dealerId, email)}
                             className="text-xs bg-gray-100 hover:bg-gray-200 px-2 py-1 rounded transition-colors shrink-0"
                           >
-                            {copied[dealer.placeId] ? '✓ Copied' : 'Copy email'}
+                            {copied[dealer.dealerId] ? '✓ Copied' : 'Copy email'}
                           </button>
                           <a
                             href={mailtoLink(email)}
@@ -525,7 +534,13 @@ function LeaseTargetsCard({ pkg }: { pkg: DealPackage }) {
 export default function ResultPage() {
   const router = useRouter()
   const [pkg, setPkg] = useState<DealPackage | null>(null)
-  const [leadMeta, setLeadMeta] = useState<{ make: string; zipCode: string } | null>(null)
+  const [leadMeta, setLeadMeta] = useState<{
+    make: string
+    model?: string
+    year?: string
+    condition?: string
+    zipCode: string
+  } | null>(null)
 
   useEffect(() => {
     const stored = sessionStorage.getItem('dealPackage')
@@ -610,6 +625,9 @@ export default function ResultPage() {
           <DealerOutreachSection
             pkg={pkg}
             make={leadMeta.make}
+            model={leadMeta.model}
+            year={leadMeta.year}
+            condition={leadMeta.condition}
             zipCode={leadMeta.zipCode}
           />
         )}

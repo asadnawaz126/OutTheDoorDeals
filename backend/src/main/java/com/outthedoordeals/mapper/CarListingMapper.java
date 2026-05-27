@@ -25,6 +25,8 @@ public interface CarListingMapper {
     @Mapping(target = "dealerId",      source = "dealer.id")
     @Mapping(target = "dealerName",    source = "dealer.name")
     @Mapping(target = "dealerPhone",   source = "dealer.phone")
+    @Mapping(target = "dealerWebsite", source = "dealer.website")
+    @Mapping(target = "dealerEmail",   source = "dealer.email")
     @Mapping(target = "dealerAddress", expression = "java(formatDealerAddress(dto.getDealer()))")
     @Mapping(target = "imageUrl",      expression = "java(firstPhoto(dto.getMedia()))")
     @Mapping(target = "source",        constant = "marketcheck")
@@ -33,7 +35,7 @@ public interface CarListingMapper {
 
     default String formatDealerAddress(MarketCheckDealerInfoDto dealer) {
         if (dealer == null) return null;
-        return Stream.of(dealer.getStreet(), dealer.getCity(), dealer.getState())
+        return Stream.of(dealer.getStreet(), dealer.getCity(), dealer.getState(), dealer.getZip())
                 .filter(s -> s != null && !s.isBlank())
                 .collect(Collectors.joining(", "));
     }

@@ -43,12 +43,12 @@ public class SearchController {
         try {
             Integer yearInt = null;
             try { yearInt = Integer.parseInt(year); } catch (NumberFormatException ignored) {}
-            int vehicleCount = marketCheckService.countInventory(make, model, yearInt, zipCode, 50);
-            int dealerCount  = vehicleCount > 0 ? Math.max(1, vehicleCount / 7) : 0;
+            MarketCheckService.PreviewCounts counts =
+                    marketCheckService.previewCounts(make, model, yearInt, zipCode, 50);
 
             Map<String, Object> response = new HashMap<>();
-            response.put("dealerCount",           dealerCount);
-            response.put("estimatedVehicleCount", vehicleCount);
+            response.put("dealerCount",           counts.dealerCount());
+            response.put("estimatedVehicleCount", counts.vehicleCount());
             response.put("make",    make);
             response.put("model",   model);
             response.put("year",    year);

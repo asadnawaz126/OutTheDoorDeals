@@ -39,10 +39,10 @@ export default function DashboardPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          leadId,
+          leadId: leadId.trim(),
           dealerEmails: emails,
-          subject: emailSubject,
-          emailBody,
+          subject: emailSubject.trim(),
+          emailBody: emailBody.trim(),
           scriptStage,
         }),
       })
@@ -63,7 +63,11 @@ export default function DashboardPage() {
       const res = await fetch(`${API_URL}/api/negotiation/counteroffer`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ dealerReply, currentOffer, carSummary }),
+        body: JSON.stringify({
+          dealerReply: dealerReply.trim(),
+          currentOffer: currentOffer.trim(),
+          carSummary: carSummary.trim(),
+        }),
       })
       if (!res.ok) throw new Error('Counteroffer request failed')
       const data = await res.json()

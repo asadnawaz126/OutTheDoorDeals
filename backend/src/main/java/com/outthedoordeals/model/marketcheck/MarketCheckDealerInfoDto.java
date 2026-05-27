@@ -9,7 +9,10 @@ public class MarketCheckDealerInfoDto {
     private String id;
     private String name;
     private String phone;
+    private String website;
+    private String email;
     private String street;
     private String city;
     private String state;
+    private String zip;
 }

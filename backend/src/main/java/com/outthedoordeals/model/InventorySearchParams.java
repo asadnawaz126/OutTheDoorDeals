@@ -20,4 +20,5 @@ public class InventorySearchParams {
     private Integer maxMileage;
     private String  zipCode;
     private Integer radiusMiles;    // 25 | 50 | 100 (free tier cap: 100 miles)
+    private Integer rows;           // results per request (default 20, MarketCheck cap: 50)
 }

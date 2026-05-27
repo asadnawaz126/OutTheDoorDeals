@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
+import { trimStrings } from '@/lib/trim'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080'
 
@@ -299,7 +300,7 @@ export default function Home() {
     setPreviewResult(null)
 
     try {
-      const params = new URLSearchParams(knowForm)
+      const params = new URLSearchParams(trimStrings(knowForm))
       const res = await fetch(`${API_URL}/api/search/preview?${params}`)
       if (!res.ok) throw new Error('Search failed')
       const data: PreviewResult = await res.json()
@@ -327,13 +328,13 @@ export default function Home() {
     try {
       const body =
         findMode === 'text'
-          ? { query: findQuery }
+          ? { query: findQuery.trim() }
           : {
               filters: {
-                make:        findFilters.make        || null,
-                condition:   findFilters.condition   || null,
-                maxPrice:    findFilters.maxPrice    ? parseFloat(findFilters.maxPrice) : null,
-                zipCode:     findFilters.zipCode,
+                make:        findFilters.make.trim()    || null,
+                condition:   findFilters.condition      || null,
+                maxPrice:    findFilters.maxPrice       ? parseFloat(findFilters.maxPrice) : null,
+                zipCode:     findFilters.zipCode.trim(),
                 radiusMiles: parseInt(findFilters.radiusMiles),
               },
             }

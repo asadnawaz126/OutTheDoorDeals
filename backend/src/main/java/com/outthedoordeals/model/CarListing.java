@@ -23,6 +23,8 @@ public class CarListing {
     private String dealerId;
     private String dealerName;
     private String dealerPhone;
+    private String dealerWebsite;
+    private String dealerEmail;
     private String dealerAddress;
     private Double dealerDistance;  // miles from search zip code
 

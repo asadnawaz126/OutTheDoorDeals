@@ -3,6 +3,7 @@
 import { Suspense, useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
+import { trimStrings } from '@/lib/trim'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080'
 
@@ -123,7 +124,7 @@ function DiscoverContent() {
       const res = await fetch(`${API_URL}/api/discovery/search`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: textQuery }),
+        body: JSON.stringify({ query: textQuery.trim() }),
       })
       if (!res.ok) throw new Error('Search failed')
       const data = await res.json()
@@ -150,10 +151,10 @@ function DiscoverContent() {
     try {
       const body: Record<string, unknown> =
         mode === 'text'
-          ? { query }
+          ? { query: query.trim() }
           : {
               filters: {
-                ...filters,
+                ...trimStrings(filters),
                 minYear:     filters.minYear     ? parseInt(filters.minYear)     : null,
                 maxYear:     filters.maxYear     ? parseInt(filters.maxYear)     : null,
                 minPrice:    filters.minPrice    ? parseFloat(filters.minPrice)  : null,
@@ -199,7 +200,7 @@ function DiscoverContent() {
     try {
       const params = new URLSearchParams({
         vin:       listing.vin       ?? '',
-        zip:       filters.zipCode   ?? '',
+        zip:       (filters.zipCode  ?? '').trim(),
         make:      listing.make      ?? '',
         model:     listing.model     ?? '',
         year:      listing.year?.toString() ?? '',

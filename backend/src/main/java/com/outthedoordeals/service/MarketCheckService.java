@@ -26,7 +26,7 @@ import java.util.stream.Collectors;
  * Provides:
  *   - searchInventory()             — active car listings near a zip code
  *   - searchDealersWithInventory()  — dealers that have the specific car in stock
- *   - countInventory()              — total matching listings (landing page preview)
+ *   - previewCounts()               — vehicle + distinct-dealer counts (landing page preview)
  *
  * Free tier: 500 calls/month, 100-mile radius limit, 5 calls/sec.
  * API docs: https://docs.marketcheck.com
@@ -37,6 +37,9 @@ import java.util.stream.Collectors;
 public class MarketCheckService {
 
     private static final int FREE_TIER_RADIUS_CAP = 100;
+    private static final int MAX_ROWS             = 50;   // MarketCheck per-request cap
+    private static final int DEFAULT_ROWS         = 20;
+    private static final int DEALER_SCAN_ROWS     = 50;   // wider scan so dedup yields more dealers
 
     @Value("${marketcheck.api.key}")
     private String apiKey;
@@ -56,11 +59,17 @@ public class MarketCheckService {
             return List.of();
         }
 
+        int rows = params.getRows() != null ? Math.min(params.getRows(), MAX_ROWS) : DEFAULT_ROWS;
+
         UriComponentsBuilder b = UriComponentsBuilder.fromHttpUrl(baseUrl + "/search/car/active")
-                .queryParam("rows", 20)
+                .queryParam("rows", rows)
                 .queryParam("start", 0);
 
-        if (params.getZipCode()     != null) b.queryParam("zip",       params.getZipCode());
+        // Nearest-first so the dealer dedup below keeps the closest listing per dealer
+        if (params.getZipCode() != null) {
+            b.queryParam("zip", params.getZipCode());
+            b.queryParam("sort_by", "dist").queryParam("sort_order", "asc");
+        }
         if (params.getRadiusMiles() != null) b.queryParam("radius",    Math.min(params.getRadiusMiles(), FREE_TIER_RADIUS_CAP));
         if (params.getMake()        != null) b.queryParam("make",      params.getMake());
         if (params.getModel()       != null) b.queryParam("model",     params.getModel());
@@ -105,45 +114,60 @@ public class MarketCheckService {
         params.setCondition(condition);
         params.setZipCode(zipCode);
         params.setRadiusMiles(radius);
+        params.setRows(DEALER_SCAN_ROWS);
 
         return searchInventory(params).stream()
                 .filter(l -> l.getDealerId() != null && l.getDealerName() != null)
                 .collect(Collectors.toMap(
                         CarListing::getDealerId,
-                        l -> {
-                            Dealer d = new Dealer();
-                            d.setDealerId(l.getDealerId());
-                            d.setName(l.getDealerName());
-                            d.setAddress(l.getDealerAddress());
-                            d.setPhone(l.getDealerPhone());
-                            d.setEmailSource("not_found");
-                            return d;
-                        },
-                        (existing, dupe) -> existing,  // keep first (closest)
+                        this::toDealer,
+                        (existing, dupe) -> existing,  // keep first (closest, since sorted by dist)
                         LinkedHashMap::new
                 ))
                 .values().stream()
                 .toList();
     }
 
-    public int countInventory(String make, String model, Integer year, String zipCode, int radius) {
-        if (!isConfigured()) return 0;
+    private Dealer toDealer(CarListing l) {
+        Dealer d = new Dealer();
+        d.setDealerId(l.getDealerId());
+        d.setName(l.getDealerName());
+        d.setAddress(l.getDealerAddress());
+        d.setPhone(l.getDealerPhone());
+        d.setWebsite(l.getDealerWebsite());
+        d.setEmail(l.getDealerEmail());
+        boolean hasEmail = l.getDealerEmail() != null && !l.getDealerEmail().isBlank();
+        d.setEmailSource(hasEmail ? "marketcheck" : "not_found");
+        return d;
+    }
+
+    /** Landing-page preview counts: matching vehicles and the distinct dealers carrying them. */
+    public record PreviewCounts(int vehicleCount, int dealerCount) {}
+
+    public PreviewCounts previewCounts(String make, String model, Integer year, String zipCode, int radius) {
+        if (!isConfigured()) return new PreviewCounts(0, 0);
 
         UriComponentsBuilder b = UriComponentsBuilder.fromHttpUrl(baseUrl + "/search/car/active")
                 .queryParam("zip",    zipCode)
                 .queryParam("radius", Math.min(radius, FREE_TIER_RADIUS_CAP))
                 .queryParam("rows",   1)
-                .queryParam("start",  0);
+                .queryParam("start",  0)
+                .queryParam("facets", "dealer_id");   // distinct-dealer buckets for an honest dealer count
         if (make  != null && !make.isBlank())  b.queryParam("make",     make);
         if (model != null && !model.isBlank()) b.queryParam("model",    model);
         if (year  != null)                     b.queryParam("year_min", year)
                                                 .queryParam("year_max", year);
 
         try {
-            return fetch(b.build().toUriString()).path("num_found").asInt(0);
+            JsonNode root = fetch(b.build().toUriString());
+            int vehicleCount = root.path("num_found").asInt(0);
+            JsonNode buckets = root.path("facets").path("dealer_id");
+            int dealerCount  = buckets.isArray() ? buckets.size() : 0;
+            if (dealerCount == 0 && vehicleCount > 0) dealerCount = Math.max(1, vehicleCount / 7); // fallback estimate
+            return new PreviewCounts(vehicleCount, dealerCount);
         } catch (Exception e) {
-            log.error("MarketCheck count failed: {}", e.getMessage(), e);
-            return 0;
+            log.error("MarketCheck preview counts failed: {}", e.getMessage(), e);
+            return new PreviewCounts(0, 0);
         }
     }
 
