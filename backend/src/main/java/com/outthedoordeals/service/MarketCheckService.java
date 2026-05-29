@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 /**
  * MarketCheck API client.
@@ -59,31 +60,42 @@ public class MarketCheckService {
             return List.of();
         }
 
+        List<CarListing> listings = runInventorySearch(params, false);
+        // MarketCheck stores e.g. "M340i" as a trim of model "3 Series" — if the term
+        // matched no model, retry it as a trim before giving up.
+        if (listings.isEmpty() && hasText(params.getModel())) {
+            listings = runInventorySearch(params, true);
+        }
+        return listings;
+    }
+
+    private List<CarListing> runInventorySearch(InventorySearchParams params, boolean modelAsTrim) {
         int rows = params.getRows() != null ? Math.min(params.getRows(), MAX_ROWS) : DEFAULT_ROWS;
 
         UriComponentsBuilder b = UriComponentsBuilder.fromHttpUrl(baseUrl + "/search/car/active")
                 .queryParam("rows", rows)
                 .queryParam("start", 0);
 
-        // Nearest-first so the dealer dedup below keeps the closest listing per dealer
+        // Nearest-first so the dealer dedup keeps the closest listing per dealer
         if (params.getZipCode() != null) {
             b.queryParam("zip", params.getZipCode());
             b.queryParam("sort_by", "dist").queryParam("sort_order", "asc");
         }
         if (params.getRadiusMiles() != null) b.queryParam("radius",    Math.min(params.getRadiusMiles(), FREE_TIER_RADIUS_CAP));
         if (params.getMake()        != null) b.queryParam("make",      params.getMake());
-        if (params.getModel()       != null) b.queryParam("model",     params.getModel());
+        if (hasText(params.getModel()))      b.queryParam(modelAsTrim ? "trim" : "model", params.getModel());
         if (params.getCondition()   != null) b.queryParam("car_type",  params.getCondition());
-        if (params.getMinYear()     != null) b.queryParam("year_min",  params.getMinYear());
-        if (params.getMaxYear()     != null) b.queryParam("year_max",  params.getMaxYear());
+        String year = yearParam(params.getMinYear(), params.getMaxYear());
+        if (year != null)                    b.queryParam("year",      year);
         if (params.getMinPrice()    != null) b.queryParam("price_min", params.getMinPrice().intValue());
         if (params.getMaxPrice()    != null) b.queryParam("price_max", params.getMaxPrice().intValue());
         if (params.getMaxMileage()  != null) b.queryParam("miles_max", params.getMaxMileage());
         if (params.getBodyType()    != null) b.queryParam("body_type", params.getBodyType());
 
         try {
-            log.info("MarketCheck inventory search: zip={}, make={}, model={}, condition={}",
-                    params.getZipCode(), params.getMake(), params.getModel(), params.getCondition());
+            log.info("MarketCheck inventory search: zip={}, make={}, {}={}, condition={}, year={}",
+                    params.getZipCode(), params.getMake(), modelAsTrim ? "trim" : "model",
+                    params.getModel(), params.getCondition(), year);
             JsonNode root = fetch(b.build().toUriString());
             List<CarListing> listings = new ArrayList<>();
             for (JsonNode node : root.path("listings")) {
@@ -147,16 +159,25 @@ public class MarketCheckService {
     public PreviewCounts previewCounts(String make, String model, Integer year, String zipCode, int radius) {
         if (!isConfigured()) return new PreviewCounts(0, 0);
 
+        PreviewCounts counts = runPreviewCounts(make, model, year, zipCode, radius, false);
+        // "M340i" etc. are trims, not models — retry the term as a trim if the model match found nothing
+        if (counts.vehicleCount() == 0 && hasText(model)) {
+            counts = runPreviewCounts(make, model, year, zipCode, radius, true);
+        }
+        return counts;
+    }
+
+    private PreviewCounts runPreviewCounts(String make, String model, Integer year,
+                                           String zipCode, int radius, boolean modelAsTrim) {
         UriComponentsBuilder b = UriComponentsBuilder.fromHttpUrl(baseUrl + "/search/car/active")
                 .queryParam("zip",    zipCode)
                 .queryParam("radius", Math.min(radius, FREE_TIER_RADIUS_CAP))
                 .queryParam("rows",   1)
                 .queryParam("start",  0)
                 .queryParam("facets", "dealer_id");   // distinct-dealer buckets for an honest dealer count
-        if (make  != null && !make.isBlank())  b.queryParam("make",     make);
-        if (model != null && !model.isBlank()) b.queryParam("model",    model);
-        if (year  != null)                     b.queryParam("year_min", year)
-                                                .queryParam("year_max", year);
+        if (make != null && !make.isBlank()) b.queryParam("make", make);
+        if (hasText(model))                  b.queryParam(modelAsTrim ? "trim" : "model", model);
+        if (year != null)                    b.queryParam("year", year);
 
         try {
             JsonNode root = fetch(b.build().toUriString());
@@ -183,5 +204,25 @@ public class MarketCheckService {
 
     private boolean isConfigured() {
         return apiKey != null && !apiKey.isBlank() && !apiKey.startsWith("your-");
+    }
+
+    private static boolean hasText(String s) {
+        return s != null && !s.isBlank();
+    }
+
+    /**
+     * MarketCheck's year filter takes a single year or a comma-separated list (year=2024,2025,2026);
+     * year_min/year_max are ignored and hyphen ranges don't work, so enumerate the inclusive range.
+     * Returns null when no year bound is given. The span is capped to keep the URL sane.
+     */
+    private static final int YEAR_SPAN_CAP = 25;
+
+    static String yearParam(Integer minYear, Integer maxYear) {
+        if (minYear == null && maxYear == null) return null;
+        int lo = minYear != null ? minYear : maxYear;
+        int hi = maxYear != null ? maxYear : minYear;
+        if (lo > hi) { int t = lo; lo = hi; hi = t; }
+        if (hi - lo > YEAR_SPAN_CAP) lo = hi - YEAR_SPAN_CAP;
+        return IntStream.rangeClosed(lo, hi).mapToObj(Integer::toString).collect(Collectors.joining(","));
     }
 }
