@@ -26,10 +26,11 @@ public class SearchController {
 
     @GetMapping("/preview")
     public ResponseEntity<?> preview(
-            @RequestParam String make,
-            @RequestParam String model,
-            @RequestParam String year,
-            @RequestParam String zipCode) {
+            @RequestParam                   String make,
+            @RequestParam                   String model,
+            @RequestParam                   String year,
+            @RequestParam                   String zipCode,
+            @RequestParam(required = false) String trim) {
 
         if (make == null || make.isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("error", "make is required"));
@@ -38,19 +39,21 @@ public class SearchController {
             return ResponseEntity.badRequest().body(Map.of("error", "zipCode is required"));
         }
 
-        log.info("Search preview: make={}, model={}, year={}, zip={}", make, model, year, zipCode);
+        log.info("Search preview: make={}, model={}, trim={}, year={}, zip={}",
+                make, model, trim, year, zipCode);
 
         try {
             Integer yearInt = null;
             try { yearInt = Integer.parseInt(year); } catch (NumberFormatException ignored) {}
             MarketCheckService.PreviewCounts counts =
-                    marketCheckService.previewCounts(make, model, yearInt, zipCode, 50);
+                    marketCheckService.previewCounts(make, model, trim, yearInt, zipCode, 50);
 
             Map<String, Object> response = new HashMap<>();
             response.put("dealerCount",           counts.dealerCount());
             response.put("estimatedVehicleCount", counts.vehicleCount());
             response.put("make",    make);
             response.put("model",   model);
+            response.put("trim",    trim);
             response.put("year",    year);
             response.put("zipCode", zipCode);
 

@@ -81,6 +81,7 @@ function IntakeForm() {
     ...initial,
     make:          params.get('make')          || '',
     model:         params.get('model')         || '',
+    trim:          params.get('trim')          || '',
     year:          params.get('year')          || '',
     condition:     params.get('condition')     || 'new',
     vin:           params.get('vin')           || '',
@@ -131,6 +132,7 @@ function IntakeForm() {
       sessionStorage.setItem('leadMeta', JSON.stringify({
         make:      f.make,
         model:     f.model,
+        trim:      f.trim,
         year:      f.year,
         condition: f.condition,
         zipCode:   f.zipCode,

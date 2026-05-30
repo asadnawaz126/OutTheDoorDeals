@@ -193,6 +193,7 @@ function DealerOutreachSection({
   pkg,
   make,
   model,
+  trim,
   year,
   condition,
   zipCode,
@@ -200,6 +201,7 @@ function DealerOutreachSection({
   pkg: DealPackage
   make: string
   model?: string
+  trim?: string
   year?: string
   condition?: string
   zipCode: string
@@ -216,6 +218,7 @@ function DealerOutreachSection({
     try {
       const qs = new URLSearchParams({ make: make.trim(), zipCode: zipCode.trim() })
       if (model?.trim())     qs.set('model', model.trim())
+      if (trim?.trim())      qs.set('trim', trim.trim())
       if (year?.trim())      qs.set('year', year.trim())
       if (condition?.trim()) qs.set('condition', condition.trim())
       const res = await fetch(`${API_URL}/api/dealers?${qs.toString()}`)
@@ -537,6 +540,7 @@ export default function ResultPage() {
   const [leadMeta, setLeadMeta] = useState<{
     make: string
     model?: string
+    trim?: string
     year?: string
     condition?: string
     zipCode: string
@@ -626,6 +630,7 @@ export default function ResultPage() {
             pkg={pkg}
             make={leadMeta.make}
             model={leadMeta.model}
+            trim={leadMeta.trim}
             year={leadMeta.year}
             condition={leadMeta.condition}
             zipCode={leadMeta.zipCode}

@@ -11,6 +11,7 @@ public class InventorySearchParams {
 
     private String  make;
     private String  model;
+    private String  trim;           // optional — exact MarketCheck trim string (e.g., "M340i")
     private String  bodyType;       // suv | sedan | truck | minivan | coupe | hatchback | convertible
     private String  condition;      // new | used | cpo
     private Integer minYear;

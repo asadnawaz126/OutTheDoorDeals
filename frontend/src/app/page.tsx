@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { trimStrings } from '@/lib/trim'
+import { fetchMakes, fetchModels, fetchTrims, TaxonomyItem } from '@/lib/taxonomy'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080'
 
@@ -70,6 +71,7 @@ type PreviewResult = {
   estimatedVehicleCount: number
   make: string
   model: string
+  trim?: string | null
   year: string
   zipCode: string
 }
@@ -183,7 +185,9 @@ function PricingModal({
   if (!open) return null
 
   const intakeUrl = result
-    ? `/intake?make=${encodeURIComponent(result.make)}&model=${encodeURIComponent(result.model)}&year=${encodeURIComponent(result.year)}`
+    ? `/intake?make=${encodeURIComponent(result.make)}&model=${encodeURIComponent(result.model)}` +
+      (result.trim ? `&trim=${encodeURIComponent(result.trim)}` : '') +
+      `&year=${encodeURIComponent(result.year)}`
     : '/intake'
 
   return (
@@ -259,8 +263,34 @@ export default function Home() {
 
   // "I know what I want" state
   const [knowForm, setKnowForm] = useState({
-    make: '', model: '', year: new Date().getFullYear().toString(), zipCode: '',
+    make: '', model: '', trim: '', year: new Date().getFullYear().toString(), zipCode: '',
   })
+
+  // Taxonomy dropdown state (data fetched from /api/taxonomy/*, session-cached)
+  const [makes,  setMakes]  = useState<TaxonomyItem[]>([])
+  const [models, setModels] = useState<TaxonomyItem[]>([])
+  const [trims,  setTrims]  = useState<TaxonomyItem[]>([])
+  const [loadingModels, setLoadingModels] = useState(false)
+  const [loadingTrims,  setLoadingTrims]  = useState(false)
+
+  useEffect(() => { fetchMakes().then(setMakes) }, [])
+
+  useEffect(() => {
+    setModels([]); setTrims([])
+    if (!knowForm.make) return
+    setLoadingModels(true)
+    fetchModels(knowForm.make).then(m => { setModels(m); setLoadingModels(false) })
+  }, [knowForm.make])
+
+  useEffect(() => {
+    setTrims([])
+    if (!knowForm.make || !knowForm.model) return
+    setLoadingTrims(true)
+    fetchTrims(knowForm.make, knowForm.model).then(t => { setTrims(t); setLoadingTrims(false) })
+  }, [knowForm.make, knowForm.model])
+
+  // Year dropdown options: current+1 down to current-25
+  const yearOptions = Array.from({ length: 27 }, (_, i) => (new Date().getFullYear() + 1 - i).toString())
   const [previewResult, setPreviewResult]   = useState<PreviewResult | null>(null)
   const [previewLoading, setPreviewLoading] = useState(false)
   const [previewError, setPreviewError]     = useState('')
@@ -300,7 +330,13 @@ export default function Home() {
     setPreviewResult(null)
 
     try {
-      const params = new URLSearchParams(trimStrings(knowForm))
+      const trimmed = trimStrings(knowForm)
+      const params = new URLSearchParams()
+      params.set('make',    trimmed.make)
+      params.set('model',   trimmed.model)
+      params.set('year',    trimmed.year)
+      params.set('zipCode', trimmed.zipCode)
+      if (trimmed.trim) params.set('trim', trimmed.trim)
       const res = await fetch(`${API_URL}/api/search/preview?${params}`)
       if (!res.ok) throw new Error('Search failed')
       const data: PreviewResult = await res.json()
@@ -631,26 +667,68 @@ export default function Home() {
                 <div className="grid grid-cols-2 gap-3 mb-4">
                   <div>
                     <label className={labelClass}>Make</label>
-                    <input className={inputClass} placeholder="Toyota"
+                    <select className={inputClass}
                       value={knowForm.make}
-                      onChange={e => setKnowForm(f => ({ ...f, make: e.target.value }))} required />
+                      onChange={e => setKnowForm(f => ({ ...f, make: e.target.value, model: '', trim: '' }))}
+                      required
+                      disabled={makes.length === 0}
+                    >
+                      <option value="">{makes.length === 0 ? 'Loading…' : 'Select a make'}</option>
+                      {[...makes].sort((a, b) => a.name.localeCompare(b.name)).map(m =>
+                        <option key={m.name} value={m.name}>{m.name}</option>
+                      )}
+                    </select>
                   </div>
                   <div>
                     <label className={labelClass}>Model</label>
-                    <input className={inputClass} placeholder="Camry"
+                    <select className={inputClass}
                       value={knowForm.model}
-                      onChange={e => setKnowForm(f => ({ ...f, model: e.target.value }))} required />
+                      onChange={e => setKnowForm(f => ({ ...f, model: e.target.value, trim: '' }))}
+                      required
+                      disabled={!knowForm.make || loadingModels}
+                    >
+                      <option value="">
+                        {!knowForm.make ? 'Pick a make first'
+                          : loadingModels ? 'Loading…'
+                          : models.length === 0 ? 'No models found'
+                          : 'Select a model'}
+                      </option>
+                      {[...models].sort((a, b) => a.name.localeCompare(b.name)).map(m =>
+                        <option key={m.name} value={m.name}>{m.name}</option>
+                      )}
+                    </select>
+                  </div>
+                  <div>
+                    <label className={labelClass}>Trim <span className="text-gray-400 normal-case tracking-normal">(optional)</span></label>
+                    <select className={inputClass}
+                      value={knowForm.trim}
+                      onChange={e => setKnowForm(f => ({ ...f, trim: e.target.value }))}
+                      disabled={!knowForm.model || loadingTrims}
+                    >
+                      <option value="">
+                        {!knowForm.model ? 'Pick a model first'
+                          : loadingTrims ? 'Loading…'
+                          : trims.length === 0 ? 'Any trim'
+                          : 'Any trim'}
+                      </option>
+                      {[...trims].sort((a, b) => a.name.localeCompare(b.name)).map(t =>
+                        <option key={t.name} value={t.name}>{t.name}</option>
+                      )}
+                    </select>
                   </div>
                   <div>
                     <label className={labelClass}>Year</label>
-                    <input className={inputClass} type="number" min="2000"
-                      max={new Date().getFullYear() + 1} placeholder="2025"
+                    <select className={inputClass}
                       value={knowForm.year}
-                      onChange={e => setKnowForm(f => ({ ...f, year: e.target.value }))} required />
+                      onChange={e => setKnowForm(f => ({ ...f, year: e.target.value }))}
+                      required
+                    >
+                      {yearOptions.map(y => <option key={y} value={y}>{y}</option>)}
+                    </select>
                   </div>
-                  <div>
+                  <div className="col-span-2">
                     <label className={labelClass}>Zip Code</label>
-                    <input className={inputClass} placeholder="75034"
+                    <input className={inputClass} placeholder="75034" inputMode="numeric"
                       value={knowForm.zipCode}
                       onChange={e => setKnowForm(f => ({ ...f, zipCode: e.target.value }))} required />
                   </div>
@@ -676,8 +754,9 @@ export default function Home() {
                 <div className="mt-6 p-5 bg-green-50 border border-green-200 rounded-xl text-center anim-fade-up">
                   <p className="text-green-800 text-base font-bold mb-1">
                     We found at least {previewResult.estimatedVehicleCount} {previewResult.make}{' '}
-                    {previewResult.model}s across {previewResult.dealerCount} dealership
-                    {previewResult.dealerCount !== 1 ? 's' : ''} near {previewResult.zipCode}.
+                    {previewResult.model}{previewResult.trim ? ` ${previewResult.trim}` : ''}s across{' '}
+                    {previewResult.dealerCount} dealership{previewResult.dealerCount !== 1 ? 's' : ''} near{' '}
+                    {previewResult.zipCode}.
                   </p>
                   <p className="text-green-700 text-sm mb-5">
                     Ready to get your personalized negotiation emails for $50?

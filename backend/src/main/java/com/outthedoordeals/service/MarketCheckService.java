@@ -4,6 +4,7 @@ import com.outthedoordeals.mapper.CarListingMapper;
 import com.outthedoordeals.model.CarListing;
 import com.outthedoordeals.model.Dealer;
 import com.outthedoordeals.model.InventorySearchParams;
+import com.outthedoordeals.model.TaxonomyItem;
 import com.outthedoordeals.model.marketcheck.MarketCheckListingDto;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -84,6 +85,7 @@ public class MarketCheckService {
         if (params.getRadiusMiles() != null) b.queryParam("radius",    Math.min(params.getRadiusMiles(), FREE_TIER_RADIUS_CAP));
         if (params.getMake()        != null) b.queryParam("make",      params.getMake());
         if (hasText(params.getModel()))      b.queryParam(modelAsTrim ? "trim" : "model", params.getModel());
+        if (hasText(params.getTrim()))       b.queryParam("trim",      params.getTrim());
         if (params.getCondition()   != null) b.queryParam("car_type",  params.getCondition());
         String year = yearParam(params.getMinYear(), params.getMaxYear());
         if (year != null)                    b.queryParam("year",      year);
@@ -113,12 +115,13 @@ public class MarketCheckService {
      * Returns dealers that actually have the specified vehicle in stock near zipCode.
      * Uses inventory search and deduplicates by dealer ID, preserving distance order.
      */
-    public List<Dealer> searchDealersWithInventory(String make, String model,
+    public List<Dealer> searchDealersWithInventory(String make, String model, String trim,
                                                     Integer year, String condition,
                                                     String zipCode, int radius) {
         InventorySearchParams params = new InventorySearchParams();
         params.setMake(make);
         params.setModel(model);
+        params.setTrim(trim);
         if (year != null) {
             params.setMinYear(year);
             params.setMaxYear(year);
@@ -156,18 +159,20 @@ public class MarketCheckService {
     /** Landing-page preview counts: matching vehicles and the distinct dealers carrying them. */
     public record PreviewCounts(int vehicleCount, int dealerCount) {}
 
-    public PreviewCounts previewCounts(String make, String model, Integer year, String zipCode, int radius) {
+    public PreviewCounts previewCounts(String make, String model, String trim,
+                                       Integer year, String zipCode, int radius) {
         if (!isConfigured()) return new PreviewCounts(0, 0);
 
-        PreviewCounts counts = runPreviewCounts(make, model, year, zipCode, radius, false);
-        // "M340i" etc. are trims, not models — retry the term as a trim if the model match found nothing
-        if (counts.vehicleCount() == 0 && hasText(model)) {
-            counts = runPreviewCounts(make, model, year, zipCode, radius, true);
+        PreviewCounts counts = runPreviewCounts(make, model, trim, year, zipCode, radius, false);
+        // Defensive fallback for legacy/NLP callers that may pass a trim term in the model slot
+        // (the cascading-dropdown UI sends model and trim correctly and skips this path).
+        if (counts.vehicleCount() == 0 && hasText(model) && !hasText(trim)) {
+            counts = runPreviewCounts(make, model, trim, year, zipCode, radius, true);
         }
         return counts;
     }
 
-    private PreviewCounts runPreviewCounts(String make, String model, Integer year,
+    private PreviewCounts runPreviewCounts(String make, String model, String trim, Integer year,
                                            String zipCode, int radius, boolean modelAsTrim) {
         UriComponentsBuilder b = UriComponentsBuilder.fromHttpUrl(baseUrl + "/search/car/active")
                 .queryParam("zip",    zipCode)
@@ -177,6 +182,7 @@ public class MarketCheckService {
                 .queryParam("facets", "dealer_id");   // distinct-dealer buckets for an honest dealer count
         if (make != null && !make.isBlank()) b.queryParam("make", make);
         if (hasText(model))                  b.queryParam(modelAsTrim ? "trim" : "model", model);
+        if (hasText(trim))                   b.queryParam("trim", trim);
         if (year != null)                    b.queryParam("year", year);
 
         try {
@@ -189,6 +195,41 @@ public class MarketCheckService {
         } catch (Exception e) {
             log.error("MarketCheck preview counts failed: {}", e.getMessage(), e);
             return new PreviewCounts(0, 0);
+        }
+    }
+
+    /**
+     * Returns the buckets of a single MarketCheck facet over the entire active inventory,
+     * optionally narrowed by make/model. Used by the taxonomy endpoints to populate dropdowns.
+     *
+     * @param facetField "make", "model", or "trim"
+     * @param make       optional filter (required for model facet to be useful, for trim facet)
+     * @param model      optional filter (required alongside make for trim facet)
+     */
+    public List<TaxonomyItem> fetchFacet(String facetField, String make, String model) {
+        if (!isConfigured()) return List.of();
+
+        UriComponentsBuilder b = UriComponentsBuilder.fromHttpUrl(baseUrl + "/search/car/active")
+                .queryParam("rows",   0)
+                .queryParam("facets", facetField + "|0|1000");
+        if (hasText(make))  b.queryParam("make",  make);
+        if (hasText(model)) b.queryParam("model", model);
+
+        try {
+            JsonNode root = fetch(b.build().toUriString());
+            JsonNode buckets = root.path("facets").path(facetField);
+            if (!buckets.isArray()) return List.of();
+            List<TaxonomyItem> items = new ArrayList<>(buckets.size());
+            for (JsonNode bucket : buckets) {
+                String name = bucket.path("item").asText(null);
+                int    cnt  = bucket.path("count").asInt(0);
+                if (hasText(name)) items.add(new TaxonomyItem(name, cnt));
+            }
+            return items;
+        } catch (Exception e) {
+            log.error("MarketCheck facet fetch failed (field={}, make={}, model={}): {}",
+                    facetField, make, model, e.getMessage(), e);
+            return List.of();
         }
     }
 

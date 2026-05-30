@@ -28,6 +28,7 @@ public class DealerController {
             @RequestParam                        String  make,
             @RequestParam                        String  zipCode,
             @RequestParam(required = false)      String  model,
+            @RequestParam(required = false)      String  trim,
             @RequestParam(required = false)      Integer year,
             @RequestParam(required = false)      String  condition,
             @RequestParam(defaultValue = "50")   int     radius) {
@@ -39,11 +40,12 @@ public class DealerController {
             return ResponseEntity.badRequest().body(Map.of("error", "zipCode is required"));
         }
 
-        log.info("Dealer lookup: make={}, model={}, year={}, zip={}, radius={}", make, model, year, zipCode, radius);
+        log.info("Dealer lookup: make={}, model={}, trim={}, year={}, zip={}, radius={}",
+                make, model, trim, year, zipCode, radius);
 
         try {
             List<Dealer> dealers = marketCheckService.searchDealersWithInventory(
-                    make, model, year, condition, zipCode, radius);
+                    make, model, trim, year, condition, zipCode, radius);
             return ResponseEntity.ok(dealers);
         } catch (Exception e) {
             log.error("Dealer lookup failed: {}", e.getMessage(), e);
