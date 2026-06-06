@@ -86,8 +86,74 @@ const DEAL_MATCHES = [
   { id: 'rav4-xse',   name: '2025 RAV4 Hybrid XSE', dealer: 'Long Beach Toyota',  dist: '28 mi', price: '$36,210' },
 ]
 
+// Sample sequence shown in the hero demo card — mirrors the real script stages
+// (initial → pushback → leverage → close → F&I) the app generates.
+type EmailPart = string | { hl: string }
+type SampleEmail = { stage: string; parts: EmailPart[] }
+const SAMPLE_EMAILS: SampleEmail[] = [
+  {
+    stage: 'Initial outreach',
+    parts: [
+      "Hi — I'm ready to buy a ", { hl: '2025 RAV4 XLE' },
+      " this week and I'm comparing a few dealers nearby. Could you send your best ",
+      { hl: 'out-the-door price' }, ', all fees included?',
+    ],
+  },
+  {
+    stage: 'Pushback',
+    parts: [
+      'Thanks for the quote. Can you break that down by ',
+      { hl: 'MSRP, discount, and fees' },
+      ' — and confirm the ', { hl: 'final out-the-door number' },
+      '? I want apples to apples between dealers.',
+    ],
+  },
+  {
+    stage: 'Leverage',
+    parts: [
+      'I have a written ', { hl: '$32,900 out-the-door' },
+      " quote from a nearby dealer. If you can beat that by Thursday, I'll come in and sign the same day.",
+    ],
+  },
+  {
+    stage: 'Final close',
+    parts: [
+      'Locking it in today. If you can hold ', { hl: '$32,500 out-the-door' },
+      " in writing and have the car ready, I'll be in by 6pm with a ",
+      { hl: "cashier's check" }, '.',
+    ],
+  },
+  {
+    stage: 'Finance office',
+    parts: [
+      "One more thing before we sign — I'll be ",
+      { hl: 'declining all add-ons' },
+      ' (extended warranty, paint protection, gap). Please make sure paperwork reflects only the ',
+      { hl: 'agreed OTD price' }, '.',
+    ],
+  },
+]
+
+function emailToPlainText(parts: EmailPart[]): string {
+  return parts.map(p => typeof p === 'string' ? p : p.hl).join('')
+}
+
 function DealCard() {
   const [selected, setSelected] = useState(DEAL_MATCHES[0].id)
+  const [emailIdx, setEmailIdx] = useState(0)
+  const [copied, setCopied] = useState(false)
+  const email = SAMPLE_EMAILS[emailIdx]
+
+  const handleCopy = async () => {
+    try { await navigator.clipboard.writeText(emailToPlainText(email.parts)) } catch { /* ignore */ }
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1800)
+  }
+  const handleNext = () => {
+    setEmailIdx(i => (i + 1) % SAMPLE_EMAILS.length)
+    setCopied(false)
+  }
+
   return (
     <div className="deal">
       <div className="deal-top">
@@ -114,15 +180,21 @@ function DealCard() {
         ))}
         <div className="alt">✨ Smart alternative · Honda CR-V EX — same budget, more cargo room</div>
         <div className="draft">
-          <div className="dh">Your ready-to-send email <span className="tag">Email 1 of 5</span></div>
-          <div className="dt">
-            Hi — I&apos;m ready to buy a <span className="hl">2025 RAV4 XLE</span> this week and I&apos;m
-            comparing a few dealers nearby. Could you send your best <span className="hl">out-the-door price</span>,
-            all fees included?
+          <div className="dh">
+            {email.stage} email <span className="tag">Email {emailIdx + 1} of {SAMPLE_EMAILS.length}</span>
+          </div>
+          <div className="dt" key={emailIdx} style={{ animation: 'pbin .28s ease' }}>
+            {email.parts.map((p, i) =>
+              typeof p === 'string'
+                ? <span key={i}>{p}</span>
+                : <span key={i} className="hl">{p.hl}</span>
+            )}
           </div>
           <div className="send">
-            <button type="button" className="btn btn-blue">Copy &amp; send</button>
-            <button type="button" className="btn btn-line">Next email</button>
+            <button type="button" className="btn btn-blue" onClick={handleCopy}>
+              {copied ? '✓ Copied' : 'Copy & send'}
+            </button>
+            <button type="button" className="btn btn-line" onClick={handleNext}>Next email</button>
           </div>
         </div>
       </div>
