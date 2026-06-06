@@ -1,7 +1,7 @@
 # OutTheDoorDeals — Plan
 
 > Living document. Updated as the plan evolves.
-> Last updated: 2026-05-17
+> Last updated: 2026-06-06
 
 ---
 
@@ -15,24 +15,45 @@ OTTD owns the full car buying journey — from "I don't know what car I want" al
 
 - **Two-phase Claude pipeline**: Phase 1 researches current incentives/benchmarks (`DealsResearchService`), Phase 2 generates the full negotiation package (`AnthropicService`)
 - **Purchase types**: cash, finance, and lease — each with mode-specific pricing targets and scripts
-- **Dealer lookup**: finds dealers near a zip code, scrapes internet sales emails (`DealerLookupService` via Google Places — being replaced by MarketCheck)
+- **MarketCheck integration (Google Places fully removed)**: dealer inventory, dealer info, single-listing lookup, and taxonomy (makes/models/trims) all come from MarketCheck. See [MarketCheck Integration Notes](#marketcheck-integration-notes) for the field-name quirks we learned the hard way.
+- **Backend-owned taxonomy with caching**: `TaxonomyService` exposes `/api/taxonomy/{makes,models,trims}` backed by a `ConcurrentHashMap` cache with 24h TTL — every dropdown in the app reads from this. Migrate to Redis once we have a database.
+- **Two-page search flow**: structured "I know what I want" or NLP "I'm still looking" → `/discover` (sidebar filters + card grid) → `/listings/{vin}` (full detail with NeoVIN spec decode) → "Build my emails" → modal → `/intake`.
 - **Email scripts**: initial outreach, pushback, leverage, close, and F&I office script
 - **Counteroffer generation**: Claude reads dealer reply and generates a follow-up
-- **Google Sheets logging**: leads, deal packages, and outreach tracked automatically
-- **Frontend**: landing page with interactive search preview, intake form, result page with scripts + dealer contact list, operator dashboard
-- **Pricing**: $50 flat fee (Standard tier) — Stripe not yet integrated
-- **Deployment**: backend on Railway, frontend on Vercel
+- **Google Sheets logging**: leads, deal packages, outreach, discovery searches, and alternative suggestions tracked automatically
+- **Frontend (Showroom design system)**: Hanken Grotesk + navy/cyan + Heritage palette tokens, shared `Header`/`Footer`/`PricingModal` in `src/components/`, `lib/taxonomy` and `lib/trim` utilities, consistent visual language across landing, /discover, /listings/[vin], /intake, /result, /dashboard.
+- **Pricing**: $50 flat fee — Stripe **not yet wired**; the PricingModal still routes the operator through `/intake` with the car pre-filled and shows an "internal demo" note.
+- **Deployment**: backend on **Render**, frontend on Vercel, custom domain `outthedoordeals.com` (Cloudflare DNS, DNS-only mode for Vercel)
 
 ---
 
 ## Data Flow
 
 ```
-Landing page (discovery or direct)
+Landing page (Showroom hero + Where-to-start segmented toggle)
         ↓
-Two tracks:
-  A) "I know what I want" → intake form
-  B) "Help me find a car" → /discover (Phase 1 feature)
+Two tracks, both lead to the same search-results page:
+  A) "I know what I want" — cascading make/model/trim/year/zip dropdowns
+        → /api/taxonomy/{makes,models,trims} (24h server-cache + session-cache)
+        → router.push("/discover?make=&model=&trim=&year=&zipCode=")
+  B) "I'm still looking" — body type / budget / zip / new-or-used
+        → builds NLP query string → /discover?q=<text>
+        ↓
+/discover  (unified search-results page)
+  → Left sidebar: same cascading taxonomy dropdowns + price/mileage/year/condition/radius
+  → POST /api/discovery/search → MarketCheckService.searchInventory
+       — sort_by=dist asc, model→trim fallback when model term is actually a trim
+       — year filter sent as CSV "2024,2025,2026" (year_min/year_max ignored by MarketCheck)
+  → Logs to GoogleSheets DiscoverySearches tab
+  → Card grid of CarListing results
+        ↓
+Click a card → /listings/{vin}
+  → GET /api/listings/{vin} → MarketCheckService.getListingDetailByVin
+       — active listing (/search/car/active?vin=) + NeoVIN spec decode
+       — NeoVIN auth/decode failures fall through to empty specs map
+  → Detail page: price + MSRP + savings, spec grid, features, dealer card, "Build my emails — $50"
+        ↓
+PricingModal ("internal demo — Stripe not wired") → /intake?vin=&make=&model=&trim=&year=
         ↓
 POST /api/leads
         ↓
@@ -47,11 +68,12 @@ AnthropicService.generateDealPackage(lead, dealContext)
         ↓
 GoogleSheetsService.saveLead + saveDealPackage
         ↓
-Result page
+/result (Showroom-skinned)
   → Incentives card, pricing targets, negotiation strategy
   → Email Scripts tab (initial → pushback → leverage → close → F&I)
-  → Call Script tab with decision tree (Phase 2 feature)
-  → Dealer contact list (mailto links — customer sends themselves)
+  → Dealer contact list — fetched via /api/dealers using inventory-based search
+    (dedupes dealers from CarListings that actually have the specific car)
+  → "How did the deal go?" outcome capture → DealOutcomes Sheet tab
 ```
 
 ---
@@ -60,14 +82,14 @@ Result page
 
 | Key | Used by | Status |
 |-----|---------|--------|
-| `ANTHROPIC_API_KEY` | DealsResearchService, AnthropicService, CarDiscoveryService | Live |
-| `MARKETCHECK_API_KEY` | MarketCheckService (replaces Google Places) | Needed for Phase 1 |
+| `ANTHROPIC_API_KEY` | DealsResearchService, AnthropicService, CarDiscoveryService | Live (Render) |
+| `MARKETCHECK_API_KEY` | MarketCheckService — inventory search, single-listing lookup, NeoVIN specs, taxonomy facets | Live (Render); local dev in `~/.zshrc` |
 | `GOOGLE_SHEETS_SPREADSHEET_ID` | GoogleSheetsService | Live |
 | `GOOGLE_SERVICE_ACCOUNT_JSON` | GoogleSheetsService | Live |
-| ~~`MAIL_USERNAME` / `MAIL_PASSWORD`~~ | ~~EmailService (Gmail SMTP)~~ | **Remove** — backend email sending replaced by customer mailto links |
+| ~~`GOOGLE_PLACES_API_KEY`~~ | ~~DealerLookupService~~ | **Removed** — fully replaced by MarketCheck |
+| ~~`MAIL_USERNAME` / `MAIL_PASSWORD`~~ | ~~EmailService (Gmail SMTP)~~ | **Removed** — backend email sending replaced by customer mailto links |
 | `PRIVATE_LISTINGS_API_KEY` | PrivateListingService | TBD — data source not yet chosen for Phase 4 |
-
-> Google Places API is being retired from this project in Phase 1. MarketCheck provides dealer contact info, inventory data, and pricing — all in one API.
+| `STRIPE_*` | Checkout webhook | **Not yet wired** — Phase 2 |
 >
 > **MarketCheck pricing (verified May 2026):**
 > | Tier | Monthly flat fee | Calls/month | Radius limit |
@@ -83,24 +105,80 @@ Result page
 
 ---
 
+## Architecture Highlights
+
+### Backend (Spring Boot 3.2.5, Java 21)
+
+| Component | Purpose |
+|-----------|---------|
+| `MarketCheckService` | Inventory search + dealer dedup + listing-by-VIN + NeoVIN spec decode + taxonomy facets. Sole MarketCheck client. |
+| `TaxonomyService` | Wraps `MarketCheckService.fetchFacet` with a `ConcurrentHashMap` cache (24h TTL) keyed by `makes` / `models:{make}` / `trims:{make}|{model}`. Replace with Redis when DB lands. |
+| `TaxonomyController` | `GET /api/taxonomy/{makes,models,trims}` |
+| `ListingsController` | `GET /api/listings/{vin}` returns `ListingDetail` (CarListing + NeoVIN specs map) |
+| `DealerController` | `GET /api/dealers` — dealers that actually have the requested car in stock, derived by deduping `searchInventory` results |
+| `SearchController` | `GET /api/search/preview` — counts via facet `dealer_id` |
+| `DiscoveryController` | `POST /api/discovery/search` — filter or NLP mode |
+| `RestTemplate` config | 5s connect, 45s read (Claude can be slow on cold starts) |
+| `CarListingMapper` (MapStruct) | MarketCheck DTOs → `CarListing` (carries dealer name/phone/website/email) |
+
+### Frontend (Next.js 14 App Router, Tailwind, Hanken Grotesk)
+
+| Path | Role |
+|------|------|
+| `app/page.tsx` | Showroom landing (Hero + Deal Card demo + Playbook tabs + Math count-up + Heritage Where-to-start + Pricing + Footer) |
+| `app/discover/page.tsx` | Unified search results — handles both structured (make/model/trim/year/zip prefill) and NLP (`?q=`) modes. Cascading taxonomy dropdowns in sidebar. |
+| `app/listings/[vin]/page.tsx` | Detail page — image, price + MSRP/savings, specs (NeoVIN), features, dealer card, "Build my emails — $50" CTA |
+| `app/intake/page.tsx` | Existing intake form, restyled to Showroom |
+| `app/result/page.tsx` | Deal package + scripts + dealer outreach, restyled to Showroom |
+| `app/dashboard/page.tsx` | Operator-only counteroffer + outreach |
+| `components/Header.tsx` | Shared nav; `solid` variant for non-landing pages |
+| `components/Footer.tsx` | Shared footer |
+| `components/PricingModal.tsx` | "Build my emails — $50" prompt; routes to `/intake` with car pre-filled; shows "internal demo, Stripe not wired" note until Phase 2 |
+| `lib/taxonomy.ts` | Session-cached thin client for `/api/taxonomy/*` — one round-trip per kind per browser session |
+| `lib/trim.ts` | `trimStrings(value)` — recursive whitespace trim used at every form submit |
+
+### Design system
+
+- **Hanken Grotesk** via `next/font` (weights 400–900) on `<body>`.
+- **Showroom palette** (CSS custom properties in `globals.css`): `--navy`, `--navy-2`, `--cyan`, `--blue`, `--blue-soft`, `--ink`, `--ink-2`, `--paper`, `--paper-2`, `--line`, `--green`, `--green-soft`.
+- **Heritage palette** scoped to `#start.start-h` only: cream, racing-blue, gold.
+- **Components as CSS classes** (`.btn-cyan`, `.deal`, `.pb-tab`, `.seg-btn`, etc.) — direct port of the design-handoff HTML so the markup stays readable.
+- **Single breakpoint** at 920px collapses every multi-column grid.
+
+### MarketCheck Integration Notes
+
+These quirks bit us; document them so they don't bite again:
+
+1. **`model=` is exact-match on the canonical model name.** "M340i" returns 0 because MarketCheck stores it as `model: "3 Series", trim: "M340i"`. Our fallback: query `model=` first; if 0 results AND no explicit `trim=` was set, retry the same term as `trim=`. The cascading dropdowns sidestep this by feeding the user normalized values.
+2. **`year_min` / `year_max` are silently ignored** on `/v2/search/car/active`. The correct param is `year=`, which accepts a single value or CSV (`year=2024,2025,2026`). Hyphen ranges don't work. `MarketCheckService.yearParam(min, max)` enumerates the range as CSV, capped at a 25-year span.
+3. **Empty string filters break the entire query.** Sending `car_type=` (no value) makes MarketCheck return `num_found: null`. Every string filter goes through `hasText()` before being added to the query, never `!= null`.
+4. **`/v2/dealers/car` can't filter by inventory** — dealer search is done by extracting unique dealers from inventory results (`searchDealersWithInventory`), sorted by distance so the dedup keeps the closest listing per dealer.
+5. **Free tier** = 500 calls/month, 100-mile radius cap, 5 calls/sec. Taxonomy facets are cached 24h server-side and one-call-per-kind client-side to stay under quota.
+
+---
+
 ## Roadmap
 
 ---
 
-### Phase 1 — Car Discovery + MarketCheck Migration + Metric Capture Foundation
+### Phase 1 — Car Discovery + MarketCheck Migration + Metric Capture Foundation  ✅ shipped
 *Highest impact. Transforms OTTD from "help me negotiate" to "help me find and negotiate." Also lays the data foundation Phase 4 depends on.*
+
+**Status: shipped 2026-06-06.** Both tracks (structured + NLP) now flow through `/discover` → `/listings/{vin}` → modal → `/intake`. Remaining Phase-1-scope item is **AI Alternative Suggestions** on the detail page — see ["Phase 1 leftovers"](#phase-1-leftovers-not-yet-shipped) below.
 
 #### New User Journey
 
 ```
 Landing page
-  → Two tracks:
-    A) "I know what I want" → current intake flow (unchanged)
-    B) "Help me find a car" → /discover
-         → Text search OR filter search
-         → Results grid (real inventory from MarketCheck)
-         → AI alternative suggestions
-         → Select a car → pre-fills intake → deal package → scripts
+  → Where-to-start segmented toggle:
+    A) "I know what I want" → cascading make/model/trim/year/zip dropdowns
+         → /discover?make=&model=&trim=&year=&zipCode= (structured filters prefilled)
+    B) "I'm still looking" → body type / budget / zip / new-or-used
+         → /discover?q=<built NLP string>
+  → /discover (card grid + filter sidebar with cascading dropdowns)
+  → /listings/{vin} (full detail + NeoVIN specs + dealer)
+  → "Build my emails — $50" → PricingModal → /intake (pre-filled vin/make/model/trim/year)
+  → deal package → scripts (existing flow, restyled to Showroom)
 ```
 
 #### Discovery Search — Two Modes
@@ -170,6 +248,13 @@ Phase 5 needs hundreds of labeled examples. That collection starts now. The earl
 | Dealer report | Hidden add-ons, pressure tactics, bait-and-switch | Dealer reputation data |
 
 **Phase 1 implementation:** Add a "How did the deal go?" link in the result page footer → lightweight form (closed at $X / walked / still going). Log discovery queries and alternative selections alongside existing Sheets logging. No new infrastructure needed yet.
+
+#### Phase 1 leftovers (not yet shipped)
+
+- **AI Alternative Suggestions on the detail page.** Originally planned as a card on `/discover` after selecting a result; with the new two-page architecture this now belongs on `/listings/{vin}` (e.g., "Before you proceed — consider these 2 alternatives") via `CarDiscoveryService.suggestAlternatives`.
+- **Image gallery and listing history** on the detail page. Right now we show one image and call NeoVIN for specs. MarketCheck also has `/v2/history/car/{vin}` (price changes, days on market over time) — useful for negotiation leverage on the detail page.
+- **NeoVIN tier confirmation.** We call NeoVIN defensively (failure → empty specs); confirm whether NeoVIN is included in our MarketCheck tier or counts toward separate quota.
+- **Operator preview-on-results-page.** The landing page used to show "~X vehicles at Y dealers near Z" via `/api/search/preview`. The same call could badge the `/discover` results header.
 
 ---
 
@@ -348,14 +433,16 @@ A split model strategy (stronger model for deal research, cheaper for JSON gener
 
 ## Deployment Strategy
 
-**Current:** Railway (backend) + Vercel (frontend). Already configured — `railway.toml` points to `backend/`.
+**Current:** Render (backend) + Vercel (frontend), custom domain `outthedoordeals.com` (Cloudflare DNS, DNS-only mode so Vercel can manage SSL).
 
-Railway free tier sleeps after inactivity. Pay the $5/mo Hobby plan when demoing to avoid cold starts.
+Backend URL: `https://outthedoordeals-backend.onrender.com`. Render's free tier sleeps after inactivity; first request after sleep can take 10–30s. `RestTemplate` read timeout is 45s to absorb cold starts. Pay the $7/mo Starter plan when actually serving users.
+
+> Migrated off Railway after deploy. `railway.toml` may still be present in the repo — safe to remove next time we touch deploy config.
 
 ### Migration Path (when needed)
 
 ```
-Now         → Railway + Vercel (already works)
+Now         → Render + Vercel (already works)
 First users → Fly.io (easiest Docker migration, ~$0–5/mo always-on)
 Growth      → Hetzner CAX11 VPS + Docker Compose (~$4/mo, best value)
 Scale       → GCP Cloud Run min-instances=1 + Secret Manager
