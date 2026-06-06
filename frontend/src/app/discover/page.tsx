@@ -279,46 +279,45 @@ function DiscoverContent() {
                   </select>
                 </div>
 
-                <div className="filter-group">
-                  <div className="slider-head">
-                    <span>Year</span>
-                    <span className="v">
-                      {filters.minYear || YEAR_MIN}{' '}–{' '}{filters.maxYear || YEAR_MAX}
-                    </span>
-                  </div>
-                  <div className="dual-range">
-                    <input
-                      type="range"
-                      className="range"
-                      min={YEAR_MIN}
-                      max={YEAR_MAX}
-                      value={parseInt(filters.minYear) || YEAR_MIN}
-                      onChange={e => {
-                        const v = parseInt(e.target.value)
-                        setFilters(f => ({
-                          ...f,
-                          minYear: v.toString(),
-                          maxYear: (parseInt(f.maxYear) || YEAR_MAX) < v ? v.toString() : f.maxYear,
-                        }))
-                      }}
-                    />
-                    <input
-                      type="range"
-                      className="range"
-                      min={YEAR_MIN}
-                      max={YEAR_MAX}
-                      value={parseInt(filters.maxYear) || YEAR_MAX}
-                      onChange={e => {
-                        const v = parseInt(e.target.value)
-                        setFilters(f => ({
-                          ...f,
-                          maxYear: v.toString(),
-                          minYear: (parseInt(f.minYear) || YEAR_MIN) > v ? v.toString() : f.minYear,
-                        }))
-                      }}
-                    />
-                  </div>
-                </div>
+                {(() => {
+                  const lo = parseInt(filters.minYear) || YEAR_MIN
+                  const hi = parseInt(filters.maxYear) || YEAR_MAX
+                  const span = YEAR_MAX - YEAR_MIN
+                  const loPct = ((lo - YEAR_MIN) / span) * 100
+                  const hiPct = ((hi - YEAR_MIN) / span) * 100
+                  return (
+                    <div className="filter-group">
+                      <div className="slider-head">
+                        <span>Year</span>
+                        <span className="v">{lo} – {hi}</span>
+                      </div>
+                      <div className="range-dual">
+                        <div className="track" />
+                        <div className="fill" style={{ left: `${loPct}%`, right: `${100 - hiPct}%` }} />
+                        <input
+                          type="range"
+                          min={YEAR_MIN}
+                          max={YEAR_MAX}
+                          value={lo}
+                          onChange={e => {
+                            const v = Math.min(parseInt(e.target.value), hi)
+                            setFilters(f => ({ ...f, minYear: v.toString() }))
+                          }}
+                        />
+                        <input
+                          type="range"
+                          min={YEAR_MIN}
+                          max={YEAR_MAX}
+                          value={hi}
+                          onChange={e => {
+                            const v = Math.max(parseInt(e.target.value), lo)
+                            setFilters(f => ({ ...f, maxYear: v.toString() }))
+                          }}
+                        />
+                      </div>
+                    </div>
+                  )
+                })()}
 
                 <div className="filter-group">
                   <div className="slider-head">
