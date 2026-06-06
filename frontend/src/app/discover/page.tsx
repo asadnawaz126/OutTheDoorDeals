@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import Header from '@/components/Header'
 import Footer from '@/components/Footer'
 import { trimStrings } from '@/lib/trim'
+import { fetchMakes, fetchModels, fetchTrims, TaxonomyItem } from '@/lib/taxonomy'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080'
 
@@ -91,6 +92,25 @@ function DiscoverContent() {
   const [error, setError]       = useState('')
   const [searched, setSearched] = useState(false)
   const didAutoSearch = useRef(false)
+
+  // Taxonomy dropdown state — session-cached via lib/taxonomy
+  const [makes,  setMakes]  = useState<TaxonomyItem[]>([])
+  const [models, setModels] = useState<TaxonomyItem[]>([])
+  const [trims,  setTrims]  = useState<TaxonomyItem[]>([])
+  const [loadingModels, setLoadingModels] = useState(false)
+  const [loadingTrims,  setLoadingTrims]  = useState(false)
+
+  useEffect(() => { fetchMakes().then(setMakes) }, [])
+  useEffect(() => {
+    if (!filters.make) { setModels([]); setTrims([]); return }
+    setLoadingModels(true)
+    fetchModels(filters.make).then(m => { setModels(m); setLoadingModels(false) })
+  }, [filters.make])
+  useEffect(() => {
+    if (!filters.make || !filters.model) { setTrims([]); return }
+    setLoadingTrims(true)
+    fetchTrims(filters.make, filters.model).then(t => { setTrims(t); setLoadingTrims(false) })
+  }, [filters.make, filters.model])
 
   const runSearch = async (f: Filters, q: string) => {
     setLoading(true); setError(''); setSearched(false)
@@ -207,18 +227,52 @@ function DiscoverContent() {
 
                 <div className="filter-group">
                   <label>Make</label>
-                  <input value={filters.make} placeholder="Any"
-                    onChange={e => setFilters(f => ({ ...f, make: e.target.value }))} />
+                  <select
+                    value={filters.make}
+                    disabled={makes.length === 0}
+                    onChange={e => setFilters(f => ({ ...f, make: e.target.value, model: '', trim: '' }))}
+                  >
+                    <option value="">{makes.length === 0 ? 'Loading…' : 'Any'}</option>
+                    {[...makes].sort((a, b) => a.name.localeCompare(b.name)).map(m =>
+                      <option key={m.name} value={m.name}>{m.name}</option>
+                    )}
+                  </select>
                 </div>
                 <div className="filter-group">
                   <label>Model</label>
-                  <input value={filters.model} placeholder="Any"
-                    onChange={e => setFilters(f => ({ ...f, model: e.target.value }))} />
+                  <select
+                    value={filters.model}
+                    disabled={!filters.make || loadingModels}
+                    onChange={e => setFilters(f => ({ ...f, model: e.target.value, trim: '' }))}
+                  >
+                    <option value="">
+                      {!filters.make ? 'Pick make first'
+                        : loadingModels ? 'Loading…'
+                        : models.length === 0 ? 'No models'
+                        : 'Any'}
+                    </option>
+                    {[...models].sort((a, b) => a.name.localeCompare(b.name)).map(m =>
+                      <option key={m.name} value={m.name}>{m.name}</option>
+                    )}
+                  </select>
                 </div>
                 <div className="filter-group">
                   <label>Trim</label>
-                  <input value={filters.trim} placeholder="Any"
-                    onChange={e => setFilters(f => ({ ...f, trim: e.target.value }))} />
+                  <select
+                    value={filters.trim}
+                    disabled={!filters.model || loadingTrims}
+                    onChange={e => setFilters(f => ({ ...f, trim: e.target.value }))}
+                  >
+                    <option value="">
+                      {!filters.model ? 'Pick model first'
+                        : loadingTrims ? 'Loading…'
+                        : trims.length === 0 ? 'Any trim'
+                        : 'Any trim'}
+                    </option>
+                    {[...trims].sort((a, b) => a.name.localeCompare(b.name)).map(t =>
+                      <option key={t.name} value={t.name}>{t.name}</option>
+                    )}
+                  </select>
                 </div>
 
                 <div className="filter-group">

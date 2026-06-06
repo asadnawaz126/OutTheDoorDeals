@@ -67,8 +67,9 @@ public class MarketCheckService {
 
         List<CarListing> listings = runInventorySearch(params, false);
         // MarketCheck stores e.g. "M340i" as a trim of model "3 Series" — if the term
-        // matched no model, retry it as a trim before giving up.
-        if (listings.isEmpty() && hasText(params.getModel())) {
+        // matched no model, retry it as a trim before giving up. Only safe when the
+        // caller hasn't already specified a separate trim (otherwise we'd collide).
+        if (listings.isEmpty() && hasText(params.getModel()) && !hasText(params.getTrim())) {
             listings = runInventorySearch(params, true);
         }
         return listings;
@@ -87,16 +88,16 @@ public class MarketCheckService {
             b.queryParam("sort_by", "dist").queryParam("sort_order", "asc");
         }
         if (params.getRadiusMiles() != null) b.queryParam("radius",    Math.min(params.getRadiusMiles(), FREE_TIER_RADIUS_CAP));
-        if (params.getMake()        != null) b.queryParam("make",      params.getMake());
-        if (hasText(params.getModel()))      b.queryParam(modelAsTrim ? "trim" : "model", params.getModel());
-        if (hasText(params.getTrim()))       b.queryParam("trim",      params.getTrim());
-        if (params.getCondition()   != null) b.queryParam("car_type",  params.getCondition());
+        if (hasText(params.getMake()))      b.queryParam("make",     params.getMake());
+        if (hasText(params.getModel()))     b.queryParam(modelAsTrim ? "trim" : "model", params.getModel());
+        if (hasText(params.getTrim()))      b.queryParam("trim",     params.getTrim());
+        if (hasText(params.getCondition())) b.queryParam("car_type", params.getCondition());
         String year = yearParam(params.getMinYear(), params.getMaxYear());
-        if (year != null)                    b.queryParam("year",      year);
+        if (year != null)                   b.queryParam("year",     year);
         if (params.getMinPrice()    != null) b.queryParam("price_min", params.getMinPrice().intValue());
         if (params.getMaxPrice()    != null) b.queryParam("price_max", params.getMaxPrice().intValue());
         if (params.getMaxMileage()  != null) b.queryParam("miles_max", params.getMaxMileage());
-        if (params.getBodyType()    != null) b.queryParam("body_type", params.getBodyType());
+        if (hasText(params.getBodyType()))   b.queryParam("body_type", params.getBodyType());
 
         try {
             log.info("MarketCheck inventory search: zip={}, make={}, {}={}, condition={}, year={}",
@@ -184,10 +185,10 @@ public class MarketCheckService {
                 .queryParam("rows",   1)
                 .queryParam("start",  0)
                 .queryParam("facets", "dealer_id");   // distinct-dealer buckets for an honest dealer count
-        if (make != null && !make.isBlank()) b.queryParam("make", make);
-        if (hasText(model))                  b.queryParam(modelAsTrim ? "trim" : "model", model);
-        if (hasText(trim))                   b.queryParam("trim", trim);
-        if (year != null)                    b.queryParam("year", year);
+        if (hasText(make)) b.queryParam("make", make);
+        if (hasText(model)) b.queryParam(modelAsTrim ? "trim" : "model", model);
+        if (hasText(trim))  b.queryParam("trim", trim);
+        if (year != null)   b.queryParam("year", year);
 
         try {
             JsonNode root = fetch(b.build().toUriString());
