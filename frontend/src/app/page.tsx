@@ -7,64 +7,44 @@ import { fetchMakes, fetchModels, fetchTrims, TaxonomyItem } from '@/lib/taxonom
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080'
 
-// ─── Hooks ────────────────────────────────────────────────────────────────────
+/* ─── Hooks ─────────────────────────────────────────────────────────────────── */
 
-function useInView<T extends Element>(threshold = 0.15) {
-  const ref = useRef<T>(null)
+function useInView<T extends Element>(threshold = 0.4) {
+  const ref = useRef<T | null>(null)
   const [inView, setInView] = useState(false)
   useEffect(() => {
     const el = ref.current
-    if (!el) return
-    const obs = new IntersectionObserver(
-      ([entry]) => { if (entry.isIntersecting) { setInView(true); obs.disconnect() } },
-      { threshold }
+    if (!el || inView) return
+    const io = new IntersectionObserver(
+      entries => entries.forEach(e => { if (e.isIntersecting) { setInView(true); io.disconnect() } }),
+      { threshold },
     )
-    obs.observe(el)
-    return () => obs.disconnect()
-  }, [threshold])
+    io.observe(el)
+    return () => io.disconnect()
+  }, [inView, threshold])
   return { ref, inView }
 }
 
-function useCountUp(target: number, duration = 1800, active = false) {
-  const [count, setCount] = useState(0)
+/** Ease-out-cubic count-up matching the showroom spec (1500ms, toLocaleString output). */
+function useCountUp(target: number, active: boolean, duration = 1500) {
+  const [value, setValue] = useState(0)
   useEffect(() => {
     if (!active) return
-    let rafId: number
-    let startTime: number | null = null
-    const animate = (ts: number) => {
-      if (!startTime) startTime = ts
-      const progress = Math.min((ts - startTime) / duration, 1)
-      const eased = 1 - Math.pow(1 - progress, 3)
-      setCount(Math.floor(eased * target))
-      if (progress < 1) rafId = requestAnimationFrame(animate)
+    let raf = 0
+    const start = performance.now()
+    const step = (now: number) => {
+      const p = Math.min((now - start) / duration, 1)
+      const eased = 1 - Math.pow(1 - p, 3)
+      setValue(Math.round(target * eased))
+      if (p < 1) raf = requestAnimationFrame(step)
     }
-    rafId = requestAnimationFrame(animate)
-    return () => cancelAnimationFrame(rafId)
-  }, [target, duration, active])
-  return count
+    raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
+  }, [target, active, duration])
+  return value
 }
 
-// ─── Constants ────────────────────────────────────────────────────────────────
-
-const DEALER_TACTICS = [
-  {
-    tactic: 'They anchor on monthly payment',
-    counter:
-      'Our scripts redirect every conversation back to the total out-the-door price — the only number that actually matters.',
-  },
-  {
-    tactic: "They know you're emotionally attached",
-    counter:
-      'We arm you with market benchmarks and a walk-away price before you engage, so emotion never drives the deal.',
-  },
-  {
-    tactic: 'They add fees and warranties at signing',
-    counter:
-      "We prep you with exact line-item callouts — you'll spot every markup before you put pen to paper.",
-  },
-]
-
-// ─── Types ────────────────────────────────────────────────────────────────────
+/* ─── Types ─────────────────────────────────────────────────────────────────── */
 
 type PreviewResult = {
   dealerCount: number
@@ -76,212 +56,325 @@ type PreviewResult = {
   zipCode: string
 }
 
-type CarListing = {
-  vin: string | null
-  year: number
-  make: string
-  model: string
-  trim: string | null
-  condition: string
-  price: number | null
-  mileage: number | null
-  dealerName: string | null
-  imageUrl: string | null
-  daysOnMarket: number | null
-  source: string
-}
-
-// ─── Header ───────────────────────────────────────────────────────────────────
+/* ─── Header ────────────────────────────────────────────────────────────────── */
 
 function Header() {
-  const [scrolled, setScrolled] = useState(false)
-
-  useEffect(() => {
-    const handler = () => setScrolled(window.scrollY > 30)
-    window.addEventListener('scroll', handler, { passive: true })
-    return () => window.removeEventListener('scroll', handler)
-  }, [])
-
-  const scrollTo = (id: string) =>
+  const scrollTo = (id: string) => {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-
+  }
   return (
-    <header
-      className={`fixed top-0 left-0 right-0 z-40 transition-all duration-300 ${
-        scrolled
-          ? 'bg-gray-950/95 backdrop-blur-md border-b border-white/5 shadow-xl shadow-black/20'
-          : 'bg-transparent'
-      }`}
-    >
-      <div className="max-w-6xl mx-auto px-6 h-16 flex items-center">
-
-        {/* Logo */}
-        <Link href="/" className="flex items-center gap-2.5 group">
-          <div className="w-8 h-8 bg-green-500 group-hover:bg-green-400 rounded-lg flex items-center justify-center transition-colors shrink-0">
-            <span className="text-white font-black text-xs tracking-tight">OTD</span>
-          </div>
-          <span className="font-bold text-white text-base">
-            OutTheDoor<span className="text-green-400">Deals</span>
-          </span>
-        </Link>
-
-        {/* Desktop nav — ml-auto pushes to right edge */}
-        <nav className="hidden md:flex items-center gap-1 ml-auto">
-          {[
-            { label: 'How it works', action: () => scrollTo('how-it-works') },
-            { label: 'Pricing',      action: () => scrollTo('pricing') },
-          ].map(({ label, action }) => (
-            <button
-              key={label}
-              onClick={action}
-              className="text-gray-400 hover:text-white text-sm px-3 py-2 rounded-lg hover:bg-white/5 transition-all"
-            >
-              {label}
-            </button>
-          ))}
-          <Link
-            href="/discover"
-            className="text-gray-400 hover:text-white text-sm px-3 py-2 rounded-lg hover:bg-white/5 transition-all"
-          >
-            Discover Cars
-          </Link>
-          <a
-            href="mailto:support@outthedoordeals.com"
-            className="text-gray-400 hover:text-white text-sm px-3 py-2 rounded-lg hover:bg-white/5 transition-all"
-          >
-            Contact
-          </a>
-          <button
-            onClick={() => scrollTo('get-started')}
-            className="ml-3 bg-green-500 hover:bg-green-400 text-white font-bold text-sm py-2 px-5 rounded-lg transition-all hover:shadow-lg hover:shadow-green-500/20 active:scale-95"
-          >
-            Get Started →
-          </button>
+    <header className="nav">
+      <div className="wrap nav-in">
+        <a className="brand" href="#"><span className="mark" /> OutTheDoorDeals</a>
+        <nav className="nav-links">
+          <a href="#how" onClick={e => { e.preventDefault(); scrollTo('how') }}>How it works</a>
+          <a href="#playbook" onClick={e => { e.preventDefault(); scrollTo('playbook') }}>The playbook</a>
+          <a href="#cost" onClick={e => { e.preventDefault(); scrollTo('cost') }}>The math</a>
+          <a href="#price" onClick={e => { e.preventDefault(); scrollTo('price') }}>Pricing</a>
         </nav>
-
-        {/* Mobile: logo + CTA only */}
-        <button
-          onClick={() => scrollTo('get-started')}
-          className="md:hidden bg-green-500 hover:bg-green-400 text-white font-bold text-sm py-2 px-4 rounded-lg transition-colors"
-        >
-          Get Started
-        </button>
+        <button className="btn btn-cyan" onClick={() => scrollTo('start')}>Get started</button>
       </div>
     </header>
   )
 }
 
-// ─── Pricing modal ────────────────────────────────────────────────────────────
+/* ─── Hero (with Deal Card) ─────────────────────────────────────────────────── */
 
-function PricingModal({
-  open,
-  onClose,
-  result,
-}: {
-  open: boolean
-  onClose: () => void
-  result: PreviewResult | null
-}) {
-  if (!open) return null
+const DEAL_MATCHES = [
+  { id: 'rav4-xle',   name: '2025 RAV4 XLE',      dealer: 'Riverside Toyota',     dist: '14 mi', price: '$33,480' },
+  { id: 'rav4-le',    name: '2025 RAV4 LE',       dealer: 'Anaheim Toyota',       dist: '22 mi', price: '$31,420' },
+  { id: 'rav4-xse',   name: '2025 RAV4 Hybrid XSE', dealer: 'Long Beach Toyota',  dist: '28 mi', price: '$36,210' },
+]
 
-  const intakeUrl = result
-    ? `/intake?make=${encodeURIComponent(result.make)}&model=${encodeURIComponent(result.model)}` +
-      (result.trim ? `&trim=${encodeURIComponent(result.trim)}` : '') +
-      `&year=${encodeURIComponent(result.year)}`
-    : '/intake'
-
+function DealCard() {
+  const [selected, setSelected] = useState(DEAL_MATCHES[0].id)
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
-      onClick={onClose}
-    >
-      <div
-        className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-8 relative anim-fade-up"
-        onClick={e => e.stopPropagation()}
-      >
-        <button
-          onClick={onClose}
-          className="absolute top-4 right-5 text-gray-400 hover:text-gray-700 text-2xl font-light leading-none"
-          aria-label="Close"
-        >
-          ×
-        </button>
-
-        <div className="text-center mb-6">
-          <span className="inline-block bg-green-100 text-green-700 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wide mb-4">
-            One-time purchase
-          </span>
-          <div className="flex items-end justify-center gap-2 mb-1">
-            <p className="text-5xl font-bold text-gray-900">$50</p>
-            <p className="text-gray-400 mb-1.5 text-sm">per vehicle</p>
+    <div className="deal">
+      <div className="deal-top">
+        <span className="ic">RV</span>
+        <span className="ti">Your deal<small>2025 Toyota RAV4 · near 90210</small></span>
+        <span className="status"><span className="d" /> Ready</span>
+      </div>
+      <div className="deal-body">
+        <div className="row-h"><span>Best matches near you</span><span>12 found</span></div>
+        {DEAL_MATCHES.slice(0, 1).map(m => (
+          <button
+            key={m.id}
+            type="button"
+            className={`car ${selected === m.id ? 'sel' : ''}`}
+            onClick={() => setSelected(m.id)}
+          >
+            <span className="ph" />
+            <span>
+              <span className="nm">{m.name}</span>
+              <span className="meta">{m.dealer} · {m.dist}</span>
+            </span>
+            <span className="pr"><b>{m.price}</b><small>out-the-door</small></span>
+          </button>
+        ))}
+        <div className="alt">✨ Smart alternative · Honda CR-V EX — same budget, more cargo room</div>
+        <div className="draft">
+          <div className="dh">Your ready-to-send email <span className="tag">Email 1 of 5</span></div>
+          <div className="dt">
+            Hi — I&apos;m ready to buy a <span className="hl">2025 RAV4 XLE</span> this week and I&apos;m
+            comparing a few dealers nearby. Could you send your best <span className="hl">out-the-door price</span>,
+            all fees included?
           </div>
-          <p className="text-gray-500 text-sm">No subscription. No commission. No hidden fees.</p>
+          <div className="send">
+            <button type="button" className="btn btn-blue">Copy &amp; send</button>
+            <button type="button" className="btn btn-line">Next email</button>
+          </div>
         </div>
-
-        <ul className="space-y-3 mb-6">
-          {[
-            'Current incentives + regional market research for your area',
-            'Personalized initial outreach email (ready to copy & send)',
-            'Pushback, leverage, and closing email scripts',
-            'Counteroffer email when dealers reply',
-            'Nearby dealer list with contact info',
-            'Valid for one vehicle until the deal is closed or you walk away',
-          ].map(item => (
-            <li key={item} className="flex items-start gap-3 text-sm text-gray-700">
-              <span className="text-green-500 mt-0.5 shrink-0 font-bold">✓</span>
-              {item}
-            </li>
-          ))}
-        </ul>
-
-        {result && (
-          <p className="text-xs text-center text-gray-400 mb-4">
-            For your {result.year} {result.make} {result.model} near {result.zipCode}
-          </p>
-        )}
-
-        <Link
-          href={intakeUrl}
-          className="block w-full bg-green-500 hover:bg-green-400 text-white font-bold py-4 rounded-xl text-center text-lg transition-colors"
-        >
-          Get My Negotiation Package →
-        </Link>
-
-        <p className="text-xs text-center text-gray-400 mt-3">
-          You&apos;ll fill in your full deal details on the next page.
-        </p>
       </div>
     </div>
   )
 }
 
-// ─── Main page ────────────────────────────────────────────────────────────────
+function Hero() {
+  const scrollToStart = () => document.getElementById('start')?.scrollIntoView({ behavior: 'smooth' })
+  const scrollToHow   = () => document.getElementById('how')  ?.scrollIntoView({ behavior: 'smooth' })
+  return (
+    <section className="hero">
+      <Header />
+      <div className="wrap hero-grid">
+        <div>
+          <span className="pill"><span className="live" /> Live prices from 84,000+ dealers</span>
+          <h1>The dealership&apos;s edge,<br /><span className="u">handed to you.</span></h1>
+          <p className="lead">
+            We find the right car near you, spot smarter alternatives, and write the exact emails to
+            send — ready to go from your own inbox. You stay in control the whole way.
+          </p>
+          <div className="hero-cta">
+            <button className="btn btn-cyan" onClick={scrollToStart}>Start my deal — $50</button>
+            <button className="btn btn-ghost" onClick={scrollToHow}>See how it works</button>
+          </div>
+          <div className="trust">
+            <span className="t"><b>$50</b> flat fee</span>
+            <span className="t"><b>5+</b> ready-to-send emails</span>
+            <span className="t"><b>No</b> account needed</span>
+          </div>
+        </div>
+        <DealCard />
+      </div>
+    </section>
+  )
+}
 
-export default function Home() {
-  // Track toggle
-  const [track, setTrack] = useState<'know' | 'find'>('know')
+/* ─── How it works ──────────────────────────────────────────────────────────── */
 
-  // "I know what I want" state
+function HowItWorks() {
+  return (
+    <section id="how">
+      <div className="wrap">
+        <div className="sec-head">
+          <span className="eyebrow">How it works</span>
+          <h2>Three steps between you and a better price.</h2>
+          <p>No spreadsheets, no Saturdays lost at the dealership. About two minutes to start.</p>
+        </div>
+        <div className="steps">
+          <div className="stp">
+            <div className="n">1</div>
+            <h3>Tell us about your deal</h3>
+            <p>The car you want, your budget, and your zip. No account, no commitment.</p>
+          </div>
+          <div className="stp">
+            <div className="n">2</div>
+            <h3>We do the homework</h3>
+            <p>We pull current pricing and incentives near you, then write emails tailored to your exact situation.</p>
+          </div>
+          <div className="stp">
+            <div className="n">3</div>
+            <h3>You send. You save.</h3>
+            <p>Copy the emails, send them from your own inbox, and follow along as dealers compete for you.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+/* ─── Playbook (tabs) ───────────────────────────────────────────────────────── */
+
+const PLAYBOOK = [
+  {
+    n: '01', t: 'The payment trick', s: 'How they hide the real price',
+    them: { h: 'Steers you to a monthly payment',
+            p: "Stretch the loan, soften the number — and suddenly you're haggling over $20 a month instead of $4,000 on the price." },
+    you: { h: 'Talk total price, not payments',
+           p: 'Your emails keep bringing it back to the out-the-door price — the only number that decides what you actually pay.' },
+  },
+  {
+    n: '02', t: 'The emotional read', s: 'Why they let you fall in love',
+    them: { h: "Reads that you're already attached",
+            p: 'You pictured yourself driving it home before you parked. A good salesperson sees that in the first thirty seconds.' },
+    you: { h: 'Decide your limit beforehand',
+           p: 'You arrive with local price benchmarks and a walk-away number already set — so excitement never runs the deal.' },
+  },
+  {
+    n: '03', t: 'The finance office', s: 'Where surprise fees appear',
+    them: { h: 'Adds fees and warranties at signing',
+            p: "The finance desk is where the real markup lives — tucked into line items and add-ons you've never been shown." },
+    you: { h: 'Know every line by name',
+           p: 'We tell you exactly which charges to question, so you catch each one before you sign anything.' },
+  },
+]
+
+function Playbook() {
+  const [active, setActive] = useState(0)
+  const current = PLAYBOOK[active]
+  return (
+    <section id="playbook" className="band">
+      <div className="wrap">
+        <div className="sec-head">
+          <span className="eyebrow">The dealer&apos;s playbook</span>
+          <h2>They&apos;ve done this thousands of times. You&apos;ve done it twice.</h2>
+          <p>
+            Salespeople train for months on a handful of moves. Here&apos;s each one they&apos;ll
+            try — and exactly what you&apos;ll do instead. We&apos;ve already written the words for you.
+          </p>
+        </div>
+        <div className="pb">
+          <div className="pb-tabs" role="tablist">
+            {PLAYBOOK.map((p, i) => (
+              <button
+                key={p.n}
+                role="tab"
+                aria-selected={active === i}
+                className={`pb-tab ${active === i ? 'active' : ''}`}
+                onClick={() => setActive(i)}
+              >
+                <span className="pb-n">{p.n}</span>
+                <span className="pb-t">{p.t}</span>
+                <span className="pb-s">{p.s}</span>
+              </button>
+            ))}
+          </div>
+          <div className="pb-stage">
+            <div className="pb-panel active" key={active}>
+              <div className="pb-move them">
+                <div className="lab"><span className="dot" />What the dealer does</div>
+                <h3>{current.them.h}</h3>
+                <p>{current.them.p}</p>
+              </div>
+              <span className="pb-arrow">↓</span>
+              <div className="pb-move you">
+                <div className="lab"><span className="dot" />What you&apos;ll do instead</div>
+                <h3>{current.you.h}</h3>
+                <p>{current.you.p}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+/* ─── The Math (count-up) ───────────────────────────────────────────────────── */
+
+function TheMath() {
+  const { ref, inView } = useInView<HTMLDivElement>(0.4)
+  const savings = useCountUp(3900, inView)
+  const cost    = useCountUp(50,   inView)
+  return (
+    <section id="cost">
+      <div className="wrap">
+        <div className="sec-head">
+          <span className="eyebrow">The math</span>
+          <h2>$50 in. Thousands out.</h2>
+          <p>The dealership model adds thousands to a new car before anyone mentions add-ons. Here&apos;s the spread, to scale.</p>
+        </div>
+        <div ref={ref} className={`cost ${inView ? 'go' : ''}`}>
+          <div className="gauge">
+            <div className="track">
+              <span className="fill" />
+              <span className="you-mark" />
+            </div>
+            <div className="labels">
+              <span className="b">$50 — your cost</span>
+              <span>$3,934–$4,992 — dealership overhead</span>
+            </div>
+          </div>
+          <div className="nums">
+            <div className="stat big">
+              <div className="v">${savings.toLocaleString()}{inView && savings >= 3900 ? '+' : ''}</div>
+              <div className="k">Typical savings buyers see</div>
+            </div>
+            <div className="stat">
+              <div className="v">${cost.toLocaleString()}</div>
+              <div className="k">Your one-time cost</div>
+            </div>
+          </div>
+          <p className="src">
+            Source: International Center for Law &amp; Economics (ICLE), 2024 — overhead, lot inventory &amp; franchise rules,
+            before add-ons or financing markups.
+          </p>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+/* ─── Pricing Modal (preserved from previous flow, restyled) ────────────────── */
+
+function PricingModal({ open, onClose, result }: { open: boolean; onClose: () => void; result: PreviewResult | null }) {
+  if (!open) return null
+  const intakeUrl = result
+    ? `/intake?make=${encodeURIComponent(result.make)}&model=${encodeURIComponent(result.model)}` +
+      (result.trim ? `&trim=${encodeURIComponent(result.trim)}` : '') +
+      `&year=${encodeURIComponent(result.year)}`
+    : '/intake'
+  return (
+    <div className="modal-back" onClick={onClose}>
+      <div className="modal-card" onClick={e => e.stopPropagation()}>
+        <div style={{ padding: '28px 30px', borderBottom: '1px solid var(--line)' }}>
+          <div className="eyebrow">Confirm your deal</div>
+          <h3 style={{ fontSize: 22, fontWeight: 800, marginTop: 8, letterSpacing: '-.02em' }}>
+            {result?.year} {result?.make} {result?.model}{result?.trim ? ` ${result.trim}` : ''}
+          </h3>
+          <p style={{ color: 'var(--ink-2)', fontSize: 14.5, marginTop: 6 }}>
+            ~{result?.estimatedVehicleCount.toLocaleString()} vehicles at {result?.dealerCount} dealerships near {result?.zipCode}.
+          </p>
+        </div>
+        <div style={{ padding: '24px 30px 28px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <Link href={intakeUrl} className="btn btn-blue wide" style={{ justifyContent: 'center' }}>
+            Get started — $50 →
+          </Link>
+          <button type="button" onClick={onClose} className="btn btn-line wide" style={{ justifyContent: 'center' }}>
+            Back
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/* ─── Where to start (Heritage) ─────────────────────────────────────────────── */
+
+function WhereToStart() {
+  const [mode, setMode] = useState<'know' | 'looking'>('know')
+
+  // ── "I know what I want" — cascading taxonomy dropdowns ──
   const [knowForm, setKnowForm] = useState({
     make: '', model: '', trim: '', year: new Date().getFullYear().toString(), zipCode: '',
   })
-
-  // Taxonomy dropdown state (data fetched from /api/taxonomy/*, session-cached)
   const [makes,  setMakes]  = useState<TaxonomyItem[]>([])
   const [models, setModels] = useState<TaxonomyItem[]>([])
   const [trims,  setTrims]  = useState<TaxonomyItem[]>([])
   const [loadingModels, setLoadingModels] = useState(false)
   const [loadingTrims,  setLoadingTrims]  = useState(false)
+  const [previewResult, setPreviewResult]   = useState<PreviewResult | null>(null)
+  const [previewLoading, setPreviewLoading] = useState(false)
+  const [previewError, setPreviewError]     = useState('')
+  const [showModal, setShowModal]           = useState(false)
 
   useEffect(() => { fetchMakes().then(setMakes) }, [])
-
   useEffect(() => {
     setModels([]); setTrims([])
     if (!knowForm.make) return
     setLoadingModels(true)
     fetchModels(knowForm.make).then(m => { setModels(m); setLoadingModels(false) })
   }, [knowForm.make])
-
   useEffect(() => {
     setTrims([])
     if (!knowForm.make || !knowForm.model) return
@@ -289,62 +382,24 @@ export default function Home() {
     fetchTrims(knowForm.make, knowForm.model).then(t => { setTrims(t); setLoadingTrims(false) })
   }, [knowForm.make, knowForm.model])
 
-  // Year dropdown options: current+1 down to current-25
   const yearOptions = Array.from({ length: 27 }, (_, i) => (new Date().getFullYear() + 1 - i).toString())
-  const [previewResult, setPreviewResult]   = useState<PreviewResult | null>(null)
-  const [previewLoading, setPreviewLoading] = useState(false)
-  const [previewError, setPreviewError]     = useState('')
-  const [showModal, setShowModal]           = useState(false)
 
-  // "Help me find a car" state
-  const [findMode, setFindMode]         = useState<'text' | 'filter'>('text')
-  const [findQuery, setFindQuery]       = useState('')
-  const [findFilters, setFindFilters]   = useState({
-    make: '', condition: 'used', maxPrice: '', zipCode: '', radiusMiles: '50',
-  })
-  const [findResults, setFindResults]   = useState<CarListing[]>([])
-  const [findCount, setFindCount]       = useState(0)
-  const [findLoading, setFindLoading]   = useState(false)
-  const [findError, setFindError]       = useState('')
-  const [findSearched, setFindSearched] = useState(false)
-
-  // Scroll-reveal refs
-  const { ref: valueRef, inView: valueInView } = useInView<HTMLDivElement>()
-  const { ref: howRef,   inView: howInView }   = useInView<HTMLDivElement>()
-  const { ref: whyRef,   inView: whyInView }   = useInView<HTMLDivElement>()
-
-  // Animated counter — starts once value section enters view
-  const overpayCount = useCountUp(3934, 2000, valueInView)
-
-  // Scroll to section handler
-  const scrollTo = (id: string) => {
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }
-
-  // ── "I know what I want" handler ──
-
-  const handlePreviewSearch = async (e: React.FormEvent) => {
+  const handleKnowSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setPreviewLoading(true)
-    setPreviewError('')
-    setPreviewResult(null)
-
+    setPreviewLoading(true); setPreviewError(''); setPreviewResult(null)
     try {
-      const trimmed = trimStrings(knowForm)
-      const params = new URLSearchParams()
-      params.set('make',    trimmed.make)
-      params.set('model',   trimmed.model)
-      params.set('year',    trimmed.year)
-      params.set('zipCode', trimmed.zipCode)
-      if (trimmed.trim) params.set('trim', trimmed.trim)
-      const res = await fetch(`${API_URL}/api/search/preview?${params}`)
+      const t = trimStrings(knowForm)
+      const qs = new URLSearchParams({ make: t.make, model: t.model, year: t.year, zipCode: t.zipCode })
+      if (t.trim) qs.set('trim', t.trim)
+      const res = await fetch(`${API_URL}/api/search/preview?${qs.toString()}`)
       if (!res.ok) throw new Error('Search failed')
       const data: PreviewResult = await res.json()
       if (data.dealerCount === 0) {
-        setPreviewError('No dealerships found near that zip code. Try a nearby zip or check the make spelling.')
+        setPreviewError('No dealerships found near that zip code. Try a nearby zip or adjust the trim/year.')
         return
       }
       setPreviewResult(data)
+      setShowModal(true)
     } catch {
       setPreviewError('Search unavailable right now. You can still proceed directly to the deal form.')
     } finally {
@@ -352,780 +407,293 @@ export default function Home() {
     }
   }
 
-  // ── "Help me find a car" handler ──
-
-  const handleFindSearch = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setFindLoading(true)
-    setFindError('')
-    setFindResults([])
-    setFindSearched(false)
-
-    try {
-      const body =
-        findMode === 'text'
-          ? { query: findQuery.trim() }
-          : {
-              filters: {
-                make:        findFilters.make.trim()    || null,
-                condition:   findFilters.condition      || null,
-                maxPrice:    findFilters.maxPrice       ? parseFloat(findFilters.maxPrice) : null,
-                zipCode:     findFilters.zipCode.trim(),
-                radiusMiles: parseInt(findFilters.radiusMiles),
-              },
-            }
-
-      const res = await fetch(`${API_URL}/api/discovery/search`, {
-        method:  'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify(body),
-      })
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}))
-        throw new Error((err as { error?: string }).error || 'Search failed')
-      }
-
-      const data = await res.json()
-      setFindResults((data.listings ?? []).slice(0, 4))
-      setFindCount(data.count ?? 0)
-      setFindSearched(true)
-    } catch (err: unknown) {
-      setFindError(err instanceof Error ? err.message : 'Search failed. Please try again.')
-    } finally {
-      setFindLoading(false)
-    }
+  // ── "I'm still looking" — discover handoff ──
+  const [lookForm, setLookForm] = useState({ bodyType: '', budget: '', zipCode: '', condition: 'new' })
+  const buildLookingUrl = () => {
+    const parts: string[] = []
+    if (lookForm.condition)            parts.push(lookForm.condition)
+    if (lookForm.bodyType.trim())      parts.push(lookForm.bodyType.trim())
+    if (lookForm.budget.trim())        parts.push(`under $${lookForm.budget.trim().replace(/[^0-9]/g, '')}`)
+    if (lookForm.zipCode.trim())       parts.push(`near ${lookForm.zipCode.trim()}`)
+    const q = parts.join(' ')
+    return q ? `/discover?q=${encodeURIComponent(q)}` : '/discover'
   }
-
-  const viewAllUrl = () =>
-    findMode === 'text' ? `/discover?q=${encodeURIComponent(findQuery)}` : `/discover`
-
-  const intakeFromListing = (l: CarListing) => {
-    const p = new URLSearchParams({
-      make: l.make ?? '', model: l.model ?? '',
-      year: l.year?.toString() ?? '', condition: l.condition ?? 'used',
-      listingSource: 'marketcheck',
-    })
-    if (l.vin) p.set('vin', l.vin)
-    return `/intake?${p}`
-  }
-
-  // ── Shared input styles ──
-
-  const inputClass =
-    'w-full border border-gray-200 rounded-lg px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-green-500 text-gray-800 text-sm bg-white'
-  const labelClass =
-    'block text-xs font-semibold text-gray-500 mb-1.5 uppercase tracking-wide'
 
   return (
-    <main className="min-h-screen bg-white">
-      <Header />
-      <PricingModal open={showModal} onClose={() => setShowModal(false)} result={previewResult} />
-
-      {/* ── Hero ── */}
-      <section className="hero-bg text-white relative overflow-hidden min-h-[600px]">
-
-        {/* Right-bleed image — sits behind content, bleeds to viewport edge */}
-        <div className="absolute inset-y-0 right-0 w-[48%] hidden md:block pointer-events-none">
-          <img
-            src="https://images.unsplash.com/photo-1767907571229-01cf4ba03590?ixlib=rb-4.0.0&w=1400&q=80"
-            alt="Luxury cars in showroom"
-            className="w-full h-full object-cover object-center"
-            loading="eager"
-          />
-          {/* Blend gradient: dark on left → transparent on right */}
-          <div className="absolute inset-0 bg-gradient-to-r from-gray-900 via-gray-900/70 to-transparent" />
-          {/* Bottom fade for content continuity */}
-          <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-gray-900/60 to-transparent" />
-        </div>
-
-        {/* Content — constrained, sits above image layer */}
-        <div className="max-w-6xl mx-auto px-6 pt-36 pb-28 relative z-10 anim-fade-in">
-          <div className="max-w-xl">
-
-            <h1 className="text-6xl font-bold leading-[1.08] mb-7">
-              Their Game.<br />
-              Your Rules.<br />
-              <span className="relative inline-block">
-                <span className="text-shimmer">Drive Out Ahead.</span>
-                <span className="absolute -bottom-1 left-0 w-full h-0.5 bg-green-400/60 rounded-full origin-left anim-draw-underline" />
-              </span>
-            </h1>
-
-            <p className="text-gray-300 text-xl mb-10 leading-relaxed">
-              Car buying shouldn&apos;t require months of research or hours at a dealership.
-              We find the best options near you, surface smarter alternatives you might be
-              missing, and write your negotiation scripts — ready to send from your own inbox.
-            </p>
-
-            {/* 3-part value grid */}
-            <div className="grid grid-cols-3 gap-4 mb-10">
-              {[
-                {
-                  icon: '🔍',
-                  title: 'Find the right car',
-                  desc: 'Browse live inventory with AI alternative suggestions',
-                },
-                {
-                  icon: '📊',
-                  title: 'Know what to pay',
-                  desc: 'Regional benchmarks, incentives & market research',
-                },
-                {
-                  icon: '✉️',
-                  title: 'Scripts that close',
-                  desc: '5+ ready-to-send emails for every stage of the deal',
-                },
-              ].map(({ icon, title, desc }) => (
-                <div key={title} className="bg-white/5 border border-white/10 rounded-xl p-4">
-                  <div className="text-2xl mb-2">{icon}</div>
-                  <div className="text-xs font-bold text-white leading-snug mb-1">{title}</div>
-                  <div className="text-xs text-gray-400 leading-snug">{desc}</div>
-                </div>
-              ))}
-            </div>
-
-            <div className="flex flex-wrap gap-3 mb-6">
-              <button
-                onClick={() => scrollTo('get-started')}
-                className="bg-green-500 hover:bg-green-400 text-white font-bold py-4 px-9 rounded-xl text-base transition-all hover:shadow-lg hover:shadow-green-500/25 active:scale-95"
-              >
-                Get Started →
-              </button>
-              <button
-                onClick={() => scrollTo('how-it-works')}
-                className="text-gray-300 hover:text-white font-medium py-4 px-7 rounded-xl border border-gray-700 hover:border-gray-500 text-base transition-colors"
-              >
-                How it works
-              </button>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              {['No signup required', '$50 flat fee', '84k+ dealer network'].map(badge => (
-                <span
-                  key={badge}
-                  className="text-xs text-gray-500 border border-gray-700 rounded-full px-3 py-1.5"
-                >
-                  {badge}
-                </span>
-              ))}
-            </div>
-
-          </div>
-        </div>
-      </section>
-
-      {/* ── Stats strip ── */}
-      <section className="bg-green-500 text-white py-5">
-        <div className="max-w-4xl mx-auto px-6 flex flex-wrap justify-center gap-8 text-center">
-          {[
-            { stat: '$50',    label: 'flat fee per vehicle' },
-            { stat: '5+',     label: 'ready-to-send email scripts' },
-            { stat: '84k+',   label: 'dealers in our network' },
-            { stat: '$0',     label: 'commissions or hidden fees' },
-          ].map(({ stat, label }) => (
-            <div key={label}>
-              <p className="text-2xl font-bold">{stat}</p>
-              <p className="text-green-100 text-sm">{label}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* ── Consumer value: The Dealer's Playbook ── */}
-      <section className="py-24 px-6 bg-gray-950 text-white overflow-hidden">
-        <div ref={valueRef} className="max-w-5xl mx-auto">
-
-          <div className={valueInView ? 'anim-fade-up' : 'opacity-0'} style={{ animationDelay: '0s' }}>
-            <p className="text-green-400 text-xs font-bold uppercase tracking-[0.2em] mb-4 text-center">
-              Level the playing field
-            </p>
-            <h2 className="text-4xl md:text-5xl font-bold mb-5 leading-tight text-center">
-              The Dealer Has a Playbook.<br />Now You Do Too.
-            </h2>
-            <p className="text-gray-400 text-lg max-w-xl mx-auto text-center mb-16">
-              Salespeople spend months learning negotiation tactics. Most buyers walk in
-              once and wing it. We close that gap.
-            </p>
+    <>
+      <section id="start" className="band start-h">
+        <div className="wrap">
+          <div className="sec-head">
+            <span className="eyebrow">Where to start</span>
+            <h2>Already have a car in mind?</h2>
+            <p>Either way works. Pick the one that sounds like you — we&apos;ll take it from there.</p>
           </div>
 
-          {/* Tactic ↔ counter cards */}
-          <div className="grid md:grid-cols-3 gap-5 mb-20">
-            {DEALER_TACTICS.map(({ tactic, counter }, i) => (
-              <div
-                key={tactic}
-                className={`rounded-2xl overflow-hidden transition-transform hover:-translate-y-1 hover:shadow-xl hover:shadow-black/40 ${
-                  valueInView ? 'anim-fade-up' : 'opacity-0'
-                }`}
-                style={{ animationDelay: `${i * 0.15 + 0.2}s` }}
-              >
-                <div className="bg-gray-800 border-l-4 border-red-500/70 p-5">
-                  <p className="text-red-400 text-[10px] font-bold uppercase tracking-widest mb-2 flex items-center gap-1.5">
-                    <span>⚠</span> Dealer tactic
-                  </p>
-                  <p className="text-gray-100 font-semibold text-sm leading-snug">{tactic}</p>
-                </div>
-                <div className="bg-[#0a1f11] border-l-4 border-green-500/70 p-5">
-                  <p className="text-green-400 text-[10px] font-bold uppercase tracking-widest mb-2 flex items-center gap-1.5">
-                    <span>✓</span> Our counter
-                  </p>
-                  <p className="text-gray-300 text-sm leading-relaxed">{counter}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Savings counter */}
-          <div
-            className={`border-t border-gray-800 pt-16 text-center ${
-              valueInView ? 'anim-fade-up' : 'opacity-0'
-            }`}
-            style={{ animationDelay: '0.65s' }}
-          >
-            <p className="text-gray-500 text-sm uppercase tracking-widest mb-4">
-              Average added to new car prices by the franchised dealer model
-            </p>
-            <div className="flex items-end justify-center gap-1 mb-2">
-              <span className="text-4xl font-light text-gray-500 mb-2">$</span>
-              <span className="text-8xl font-bold text-white leading-none tabular-nums">
-                {overpayCount.toLocaleString()}
-              </span>
-            </div>
-            <p className="text-gray-500 text-xs mb-1">
-              $3,934–$4,992 added by overhead, lot inventory, and franchise laws — before add-ons or financing markups
-            </p>
-            <p className="text-gray-600 text-xs mb-10">
-              Source: International Center for Law & Economics (ICLE), 2024
-            </p>
-            <div className="inline-flex flex-wrap items-center justify-center gap-4 bg-white/5 border border-white/10 rounded-2xl px-8 py-5">
-              <div className="text-center">
-                <p className="text-gray-500 text-xs uppercase tracking-wide mb-1">Your investment</p>
-                <p className="text-white font-bold text-2xl">$50</p>
-              </div>
-              <span className="text-gray-700 text-2xl hidden sm:block">→</span>
-              <div className="text-center">
-                <p className="text-gray-500 text-xs uppercase tracking-wide mb-1">Potential savings</p>
-                <p className="text-green-400 font-bold text-2xl">$3,900+</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── Two-track search ── */}
-      <section id="get-started" className="py-20 px-6 bg-gray-50 scroll-mt-16">
-        <div className="max-w-3xl mx-auto">
-
-          <div className="text-center mb-10">
-            <h2 className="text-3xl font-bold mb-3">Where Do You Want to Start?</h2>
-            <p className="text-gray-500 max-w-lg mx-auto">
-              Already have a car in mind, or still figuring it out? Pick your path below.
-            </p>
-          </div>
-
-          {/* Track selector */}
-          <div className="grid grid-cols-2 gap-4 mb-8">
+          <div className="seg" role="tablist">
             <button
-              onClick={() => { setTrack('know'); setFindSearched(false); setFindResults([]) }}
-              className={`rounded-2xl border-2 p-6 text-left transition-all ${
-                track === 'know'
-                  ? 'border-green-500 bg-white shadow-md shadow-green-100'
-                  : 'border-gray-200 bg-white hover:border-gray-300 hover:shadow-sm'
-              }`}
+              role="tab"
+              aria-selected={mode === 'know'}
+              className={`seg-btn ${mode === 'know' ? 'active' : ''}`}
+              onClick={() => setMode('know')}
             >
-              <div className="text-2xl mb-2">🎯</div>
-              <h3 className={`font-bold text-base mb-1 ${track === 'know' ? 'text-green-700' : 'text-gray-800'}`}>
-                I know what I want
-              </h3>
-              <p className="text-gray-500 text-sm leading-snug">
-                I have a specific make, model, and year in mind. Get me negotiation scripts.
-              </p>
+              I know what I want
             </button>
-
             <button
-              onClick={() => { setTrack('find'); setPreviewResult(null); setPreviewError('') }}
-              className={`rounded-2xl border-2 p-6 text-left transition-all ${
-                track === 'find'
-                  ? 'border-green-500 bg-white shadow-md shadow-green-100'
-                  : 'border-gray-200 bg-white hover:border-gray-300 hover:shadow-sm'
-              }`}
+              role="tab"
+              aria-selected={mode === 'looking'}
+              className={`seg-btn ${mode === 'looking' ? 'active' : ''}`}
+              onClick={() => setMode('looking')}
             >
-              <div className="text-2xl mb-2">🔍</div>
-              <h3 className={`font-bold text-base mb-1 ${track === 'find' ? 'text-green-700' : 'text-gray-800'}`}>
-                Help me find a car
-              </h3>
-              <p className="text-gray-500 text-sm leading-snug">
-                I have a budget and rough idea. Show me what&apos;s available near me.
-              </p>
+              I&apos;m still looking
             </button>
           </div>
 
-          {/* ── Track: I know what I want ── */}
-          {track === 'know' && (
-            <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8 anim-fade-up">
-              <form onSubmit={handlePreviewSearch}>
-                <div className="grid grid-cols-2 gap-3 mb-4">
-                  <div>
-                    <label className={labelClass}>Make</label>
-                    <select className={inputClass}
-                      value={knowForm.make}
-                      onChange={e => setKnowForm(f => ({ ...f, make: e.target.value, model: '', trim: '' }))}
+          <div className="start-panel">
+            {/* "know" pane */}
+            <div className={`sp-pane ${mode === 'know' ? 'active' : ''}`}>
+              <div className="sp-copy">
+                <h3>Take me straight to the emails</h3>
+                <p>You&apos;ve got a specific make, model, and year in mind. Tell us what it is and we&apos;ll build your negotiation emails right away.</p>
+              </div>
+              <form className="sp-form" onSubmit={handleKnowSubmit}>
+                <div className="frow three">
+                  <div className="fld">
+                    <label htmlFor="know-make">Make</label>
+                    <select
+                      id="know-make"
                       required
                       disabled={makes.length === 0}
+                      value={knowForm.make}
+                      onChange={e => setKnowForm(f => ({ ...f, make: e.target.value, model: '', trim: '' }))}
                     >
-                      <option value="">{makes.length === 0 ? 'Loading…' : 'Select a make'}</option>
+                      <option value="">{makes.length === 0 ? 'Loading…' : 'Select'}</option>
                       {[...makes].sort((a, b) => a.name.localeCompare(b.name)).map(m =>
                         <option key={m.name} value={m.name}>{m.name}</option>
                       )}
                     </select>
                   </div>
-                  <div>
-                    <label className={labelClass}>Model</label>
-                    <select className={inputClass}
-                      value={knowForm.model}
-                      onChange={e => setKnowForm(f => ({ ...f, model: e.target.value, trim: '' }))}
+                  <div className="fld">
+                    <label htmlFor="know-model">Model</label>
+                    <select
+                      id="know-model"
                       required
                       disabled={!knowForm.make || loadingModels}
+                      value={knowForm.model}
+                      onChange={e => setKnowForm(f => ({ ...f, model: e.target.value, trim: '' }))}
                     >
                       <option value="">
-                        {!knowForm.make ? 'Pick a make first'
-                          : loadingModels ? 'Loading…'
-                          : models.length === 0 ? 'No models found'
-                          : 'Select a model'}
+                        {!knowForm.make ? 'Pick make first' : loadingModels ? 'Loading…' : models.length === 0 ? 'No models' : 'Select'}
                       </option>
                       {[...models].sort((a, b) => a.name.localeCompare(b.name)).map(m =>
                         <option key={m.name} value={m.name}>{m.name}</option>
                       )}
                     </select>
                   </div>
-                  <div>
-                    <label className={labelClass}>Trim <span className="text-gray-400 normal-case tracking-normal">(optional)</span></label>
-                    <select className={inputClass}
+                  <div className="fld">
+                    <label htmlFor="know-year">Year</label>
+                    <select
+                      id="know-year"
+                      required
+                      value={knowForm.year}
+                      onChange={e => setKnowForm(f => ({ ...f, year: e.target.value }))}
+                    >
+                      {yearOptions.map(y => <option key={y} value={y}>{y}</option>)}
+                    </select>
+                  </div>
+                </div>
+                <div className="frow">
+                  <div className="fld">
+                    <label htmlFor="know-trim">Trim (optional)</label>
+                    <select
+                      id="know-trim"
+                      disabled={!knowForm.model || loadingTrims}
                       value={knowForm.trim}
                       onChange={e => setKnowForm(f => ({ ...f, trim: e.target.value }))}
-                      disabled={!knowForm.model || loadingTrims}
                     >
                       <option value="">
-                        {!knowForm.model ? 'Pick a model first'
-                          : loadingTrims ? 'Loading…'
-                          : trims.length === 0 ? 'Any trim'
-                          : 'Any trim'}
+                        {!knowForm.model ? 'Pick model first' : loadingTrims ? 'Loading…' : 'Any trim'}
                       </option>
                       {[...trims].sort((a, b) => a.name.localeCompare(b.name)).map(t =>
                         <option key={t.name} value={t.name}>{t.name}</option>
                       )}
                     </select>
                   </div>
-                  <div>
-                    <label className={labelClass}>Year</label>
-                    <select className={inputClass}
-                      value={knowForm.year}
-                      onChange={e => setKnowForm(f => ({ ...f, year: e.target.value }))}
-                      required
-                    >
-                      {yearOptions.map(y => <option key={y} value={y}>{y}</option>)}
-                    </select>
-                  </div>
-                  <div className="col-span-2">
-                    <label className={labelClass}>Zip Code</label>
-                    <input className={inputClass} placeholder="75034" inputMode="numeric"
-                      value={knowForm.zipCode}
-                      onChange={e => setKnowForm(f => ({ ...f, zipCode: e.target.value }))} required />
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={previewLoading}
-                  className="w-full bg-gray-900 hover:bg-gray-800 disabled:bg-gray-400 text-white font-bold py-3.5 rounded-xl transition-all hover:shadow-lg active:scale-[0.98]"
-                >
-                  {previewLoading ? (
-                    <span className="flex items-center justify-center gap-2">
-                      <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                      Checking availability…
-                    </span>
-                  ) : (
-                    'Check Availability →'
-                  )}
-                </button>
-              </form>
-
-              {previewResult && (
-                <div className="mt-6 p-5 bg-green-50 border border-green-200 rounded-xl text-center anim-fade-up">
-                  <p className="text-green-800 text-base font-bold mb-1">
-                    We found at least {previewResult.estimatedVehicleCount} {previewResult.make}{' '}
-                    {previewResult.model}{previewResult.trim ? ` ${previewResult.trim}` : ''}s across{' '}
-                    {previewResult.dealerCount} dealership{previewResult.dealerCount !== 1 ? 's' : ''} near{' '}
-                    {previewResult.zipCode}.
-                  </p>
-                  <p className="text-green-700 text-sm mb-5">
-                    Ready to get your personalized negotiation emails for $50?
-                  </p>
-                  <button
-                    onClick={() => setShowModal(true)}
-                    className="bg-green-500 hover:bg-green-400 text-white font-bold py-3 px-8 rounded-xl transition-all hover:shadow-lg hover:shadow-green-500/25 active:scale-95"
-                  >
-                    Get Started — $50 →
-                  </button>
-                </div>
-              )}
-
-              {previewError && (
-                <div className="mt-5 text-sm text-center space-y-2">
-                  <p className="text-red-600">{previewError}</p>
-                  <Link href="/intake" className="text-green-600 underline text-xs">
-                    Skip ahead to the deal form →
-                  </Link>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* ── Track: Help me find a car ── */}
-          {track === 'find' && (
-            <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8 anim-fade-up">
-
-              {/* Sub-mode toggle */}
-              <div className="flex gap-2 mb-5">
-                <button
-                  onClick={() => setFindMode('text')}
-                  className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                    findMode === 'text' ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                  }`}
-                >
-                  Describe it
-                </button>
-                <button
-                  onClick={() => setFindMode('filter')}
-                  className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                    findMode === 'filter' ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                  }`}
-                >
-                  Use filters
-                </button>
-              </div>
-
-              <form onSubmit={handleFindSearch}>
-                {findMode === 'text' ? (
-                  <div className="mb-4">
-                    <label className={labelClass}>Describe what you&apos;re looking for</label>
+                  <div className="fld">
+                    <label htmlFor="know-zip">Zip code</label>
                     <input
-                      className={inputClass}
-                      placeholder="e.g. used SUV under $25k, under 80k miles, near 75034"
-                      value={findQuery}
-                      onChange={e => setFindQuery(e.target.value)}
+                      id="know-zip"
                       required
+                      inputMode="numeric"
+                      placeholder="90210"
+                      value={knowForm.zipCode}
+                      onChange={e => setKnowForm(f => ({ ...f, zipCode: e.target.value }))}
                     />
-                    <p className="text-xs text-gray-400 mt-1.5">Include your zip code for local results.</p>
                   </div>
-                ) : (
-                  <div className="grid grid-cols-2 gap-3 mb-4">
-                    <div>
-                      <label className={labelClass}>Make</label>
-                      <input className={inputClass} placeholder="Any"
-                        value={findFilters.make}
-                        onChange={e => setFindFilters(f => ({ ...f, make: e.target.value }))} />
+                </div>
+                <button type="submit" className="btn btn-blue wide" disabled={previewLoading}>
+                  {previewLoading ? 'Checking…' : 'Build my emails →'}
+                </button>
+                {previewError && <p className="start-error">{previewError}</p>}
+                {previewResult && !showModal && (
+                  <div className="start-result">
+                    <div className="ok">
+                      ~{previewResult.estimatedVehicleCount.toLocaleString()} {previewResult.make}{' '}
+                      {previewResult.model}{previewResult.trim ? ` ${previewResult.trim}` : ''}s at{' '}
+                      {previewResult.dealerCount} dealership{previewResult.dealerCount !== 1 ? 's' : ''} near {previewResult.zipCode}.
                     </div>
-                    <div>
-                      <label className={labelClass}>Condition</label>
-                      <select className={inputClass} value={findFilters.condition}
-                        onChange={e => setFindFilters(f => ({ ...f, condition: e.target.value }))}>
-                        <option value="">Any</option>
-                        <option value="new">New</option>
-                        <option value="used">Used</option>
-                        <option value="cpo">CPO</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className={labelClass}>Max Price ($)</label>
-                      <input className={inputClass} type="number" placeholder="30000"
-                        value={findFilters.maxPrice}
-                        onChange={e => setFindFilters(f => ({ ...f, maxPrice: e.target.value }))} />
-                    </div>
-                    <div>
-                      <label className={labelClass}>Zip Code *</label>
-                      <input className={inputClass} placeholder="75034"
-                        value={findFilters.zipCode}
-                        onChange={e => setFindFilters(f => ({ ...f, zipCode: e.target.value }))} required />
-                    </div>
-                    <div className="col-span-2">
-                      <label className={labelClass}>Search Radius</label>
-                      <select className={inputClass} value={findFilters.radiusMiles}
-                        onChange={e => setFindFilters(f => ({ ...f, radiusMiles: e.target.value }))}>
-                        <option value="25">25 miles</option>
-                        <option value="50">50 miles</option>
-                        <option value="100">100 miles</option>
-                      </select>
-                    </div>
+                    <div className="sub">Ready to send the first email? Continue for $50.</div>
+                    <button
+                      type="button"
+                      onClick={() => setShowModal(true)}
+                      className="btn btn-blue"
+                      style={{ marginTop: 14 }}
+                    >
+                      Get started — $50 →
+                    </button>
                   </div>
                 )}
-
-                <button
-                  type="submit"
-                  disabled={findLoading}
-                  className="w-full bg-gray-900 hover:bg-gray-800 disabled:bg-gray-400 text-white font-bold py-3.5 rounded-xl transition-all hover:shadow-lg active:scale-[0.98]"
-                >
-                  {findLoading ? (
-                    <span className="flex items-center justify-center gap-2">
-                      <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                      Searching inventory…
-                    </span>
-                  ) : (
-                    'Search Cars →'
-                  )}
-                </button>
               </form>
-
-              {findError && (
-                <p className="mt-4 text-sm text-red-600 text-center">{findError}</p>
-              )}
-
-              {findSearched && findResults.length === 0 && !findError && (
-                <p className="mt-6 text-center text-gray-500 text-sm">
-                  No listings found. Try widening your search or adjusting filters.
-                </p>
-              )}
-
-              {findResults.length > 0 && (
-                <div className="mt-6 anim-fade-up">
-                  <p className="text-xs text-gray-500 mb-3">
-                    Showing {findResults.length} of {findCount.toLocaleString()} results
-                  </p>
-                  <div className="grid grid-cols-2 gap-3">
-                    {findResults.map((l, i) => (
-                      <div
-                        key={l.vin ?? i}
-                        className="border border-gray-100 rounded-xl overflow-hidden bg-gray-50 hover:shadow-md hover:-translate-y-0.5 transition-all"
-                      >
-                        {l.imageUrl && (
-                          <img
-                            src={l.imageUrl}
-                            alt={`${l.year} ${l.make} ${l.model}`}
-                            className="w-full h-28 object-cover"
-                            onError={e => { (e.target as HTMLImageElement).style.display = 'none' }}
-                          />
-                        )}
-                        <div className="p-3">
-                          <p className="font-bold text-gray-900 text-xs leading-tight">
-                            {l.year} {l.make} {l.model}
-                          </p>
-                          <p className="text-green-700 font-bold text-sm mt-0.5">
-                            {l.price
-                              ? new Intl.NumberFormat('en-US', {
-                                  style: 'currency', currency: 'USD', maximumFractionDigits: 0,
-                                }).format(l.price)
-                              : 'N/A'}
-                          </p>
-                          <Link
-                            href={intakeFromListing(l)}
-                            className="mt-2 block text-center text-xs bg-green-500 hover:bg-green-400 text-white font-bold py-1.5 rounded-lg transition-colors"
-                          >
-                            Negotiate →
-                          </Link>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                  {findCount > 4 && (
-                    <Link
-                      href={viewAllUrl()}
-                      className="mt-4 block text-center text-sm text-green-600 hover:underline font-medium"
-                    >
-                      See all {findCount.toLocaleString()} results in the full inventory browser →
-                    </Link>
-                  )}
-                </div>
-              )}
             </div>
-          )}
-        </div>
-      </section>
 
-      {/* ── How it works ── */}
-      <section id="how-it-works" className="py-20 px-6 bg-gray-900 scroll-mt-16">
-        <div ref={howRef} className="max-w-5xl mx-auto">
-
-          <div className={`text-center mb-16 ${howInView ? 'anim-fade-up' : 'opacity-0'}`}>
-            <h2 className="text-3xl font-bold mb-3 text-white">How It Works</h2>
-            <p className="text-gray-400 max-w-lg mx-auto">
-              Three steps between you and a better deal.
-            </p>
-          </div>
-
-          <div className="relative">
-            {/* Timeline connector — desktop only */}
-            <div
-              className={`hidden md:block absolute top-[26px] left-[calc(16.67%+24px)] right-[calc(16.67%+24px)] h-px origin-left ${
-                howInView ? 'anim-draw-line' : 'scale-x-0'
-              }`}
-              style={{
-                background: 'linear-gradient(to right, #3b82f6, #22c55e, #a855f7)',
-                animationDelay: '0.3s',
-              }}
-            />
-
-            <div className="grid md:grid-cols-3 gap-6">
-              {[
-                {
-                  step: '1',
-                  title: 'Tell Us About Your Deal',
-                  desc: 'Fill out a quick form — car, purchase type, budget, zip. Takes about 2 minutes.',
-                  circle: 'bg-blue-600 text-white',
-                  accent: 'group-hover:border-blue-500/40',
-                },
-                {
-                  step: '2',
-                  title: 'We Research & Write Your Scripts',
-                  desc: 'We pull current manufacturer incentives and regional benchmarks, then generate negotiation scripts tailored to your exact situation.',
-                  circle: 'bg-green-600 text-white',
-                  accent: 'group-hover:border-green-500/40',
-                },
-                {
-                  step: '3',
-                  title: 'You Send. You Save.',
-                  desc: 'Copy the scripts, send them to nearby dealers from your own inbox, and follow the playbook as they respond.',
-                  circle: 'bg-purple-600 text-white',
-                  accent: 'group-hover:border-purple-500/40',
-                },
-              ].map((item, i) => (
-                <div
-                  key={item.step}
-                  className={`group bg-gray-800 rounded-2xl p-8 border border-gray-700/50 text-center transition-all hover:shadow-xl hover:shadow-black/30 hover:-translate-y-1 ${item.accent} ${
-                    howInView ? 'anim-fade-up' : 'opacity-0'
-                  }`}
-                  style={{ animationDelay: `${i * 0.15 + 0.3}s` }}
-                >
-                  <div className={`w-12 h-12 ${item.circle} rounded-full flex items-center justify-center font-bold text-xl mx-auto mb-5 relative z-10 shadow-lg`}>
-                    {item.step}
-                  </div>
-                  <h3 className="text-lg font-bold mb-3 text-white">{item.title}</h3>
-                  <p className="text-gray-400 text-sm leading-relaxed">{item.desc}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div
-            className={`mt-14 rounded-2xl overflow-hidden shadow-2xl shadow-black/40 ${howInView ? 'anim-fade-up' : 'opacity-0'}`}
-            style={{ animationDelay: '0.7s' }}
-          >
-            <img
-              src="https://images.pexels.com/photos/29566906/pexels-photo-29566906.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1"
-              alt="Rows of new cars at a dealership lot"
-              className="w-full h-52 object-cover"
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* ── Why it works + Pricing ── */}
-      <section id="pricing" className="py-24 px-6 bg-slate-50 scroll-mt-16">
-        <div ref={whyRef} className="max-w-6xl mx-auto grid md:grid-cols-2 gap-12 items-start">
-
-          {/* Left: Why sending yourself wins */}
-          <div className={whyInView ? 'anim-slide-left' : 'opacity-0'}>
-            <p className="text-green-600 text-xs font-bold uppercase tracking-[0.2em] mb-3">
-              The OTTD approach
-            </p>
-            <h2 className="text-3xl font-bold mb-2 text-gray-900">Why Sending It Yourself Wins</h2>
-            <p className="text-gray-500 text-sm mb-8 leading-relaxed">
-              Most services act as a middleman between you and the dealer. We hand you the
-              intel and the words — you stay in the driver&apos;s seat.
-            </p>
-            <div className="space-y-3">
-              {[
-                {
-                  title: 'Dealers see a real buyer',
-                  desc: "When the email comes from your inbox, it's a live lead. Dealers respond to that in a way they don't with third-party services.",
-                },
-                {
-                  title: 'You control the timeline',
-                  desc: 'You decide when to follow up, when to push, and when to walk. Our scripts give you the exact words for every moment.',
-                },
-                {
-                  title: 'No middleman markup',
-                  desc: 'Every dollar saved goes directly to you. We charge $50 flat — not a cut of your savings.',
-                },
-                {
-                  title: 'AI alternatives, not just what you searched for',
-                  desc: "We surface smarter picks you might have missed — same budget, better value. You choose what to negotiate.",
-                },
-              ].map(({ title, desc }) => (
-                <div
-                  key={title}
-                  className="flex items-start gap-4 group p-4 rounded-xl hover:bg-white hover:shadow-sm transition-all cursor-default border border-transparent hover:border-gray-100"
-                >
-                  <div className="w-8 h-8 bg-green-100 group-hover:bg-green-500 rounded-lg flex items-center justify-center shrink-0 mt-0.5 transition-colors">
-                    <span className="text-green-600 group-hover:text-white text-sm font-bold transition-colors">✓</span>
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-gray-900 mb-0.5">{title}</h3>
-                    <p className="text-gray-500 text-sm leading-relaxed">{desc}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Right: Pricing */}
-          <div
-            className={whyInView ? 'anim-slide-right' : 'opacity-0'}
-            style={{ animationDelay: '0.1s' }}
-          >
-            <div className="bg-gray-900 text-white rounded-2xl p-8 sticky top-8">
-              <p className="text-green-400 text-xs font-bold uppercase tracking-[0.2em] mb-5">
-                Simple, honest pricing
-              </p>
-              <div className="flex items-end gap-2 mb-1">
-                <p className="text-6xl font-bold">$50</p>
-                <p className="text-gray-400 mb-2">per vehicle</p>
+            {/* "looking" pane */}
+            <div className={`sp-pane ${mode === 'looking' ? 'active' : ''}`}>
+              <div className="sp-copy">
+                <h3>Help me find the right car</h3>
+                <p>You&apos;ve got a budget and a rough idea. We&apos;ll show you what&apos;s available near you — plus smarter alternatives you might&apos;ve missed.</p>
               </div>
-              <p className="text-gray-500 text-sm mb-8">One-time. No subscription. No commission on savings.</p>
-
-              <ul className="space-y-3 mb-8">
-                {[
-                  'Live inventory search across 84k+ dealers',
-                  'AI alternative suggestions for your budget',
-                  'Current incentives, regional benchmarks & market research',
-                  'Personalized initial outreach email',
-                  'Pushback, leverage, and closing email scripts',
-                  'Counteroffer email when dealers reply',
-                  'Nearby dealer list with contact info',
-                ].map(item => (
-                  <li key={item} className="flex items-start gap-3 text-sm text-gray-300">
-                    <span className="text-green-400 mt-0.5 shrink-0">✓</span>
-                    {item}
-                  </li>
-                ))}
-              </ul>
-
-              <button
-                onClick={() => setShowModal(true)}
-                className="w-full bg-green-500 hover:bg-green-400 text-white font-bold py-4 rounded-xl text-lg transition-all hover:shadow-lg hover:shadow-green-500/25 active:scale-[0.98]"
+              <form
+                className="sp-form"
+                onSubmit={e => { e.preventDefault(); window.location.href = buildLookingUrl() }}
               >
-                Get Started — $50 →
-              </button>
-              <p className="text-center text-gray-600 text-xs mt-3">
-                No signup required. Fill in deal details on the next page.
-              </p>
+                <div className="frow">
+                  <div className="fld">
+                    <label htmlFor="look-body">Body type</label>
+                    <input
+                      id="look-body"
+                      placeholder="SUV"
+                      value={lookForm.bodyType}
+                      onChange={e => setLookForm(f => ({ ...f, bodyType: e.target.value }))}
+                    />
+                  </div>
+                  <div className="fld">
+                    <label htmlFor="look-budget">Budget</label>
+                    <input
+                      id="look-budget"
+                      placeholder="35000"
+                      inputMode="numeric"
+                      value={lookForm.budget}
+                      onChange={e => setLookForm(f => ({ ...f, budget: e.target.value }))}
+                    />
+                  </div>
+                  <div className="fld">
+                    <label htmlFor="look-zip">Zip</label>
+                    <input
+                      id="look-zip"
+                      placeholder="90210"
+                      inputMode="numeric"
+                      value={lookForm.zipCode}
+                      onChange={e => setLookForm(f => ({ ...f, zipCode: e.target.value }))}
+                    />
+                  </div>
+                  <div className="fld">
+                    <label htmlFor="look-cond">New or used</label>
+                    <select
+                      id="look-cond"
+                      value={lookForm.condition}
+                      onChange={e => setLookForm(f => ({ ...f, condition: e.target.value }))}
+                    >
+                      <option value="new">New</option>
+                      <option value="used">Used</option>
+                      <option value="cpo">Certified pre-owned</option>
+                    </select>
+                  </div>
+                </div>
+                <button type="submit" className="btn btn-blue wide">See what&apos;s available →</button>
+              </form>
             </div>
           </div>
-
         </div>
       </section>
+      <PricingModal open={showModal} onClose={() => setShowModal(false)} result={previewResult} />
+    </>
+  )
+}
 
-      {/* ── Footer ── */}
-      <footer className="bg-gray-950 text-center py-12 px-6">
-        <p className="text-gray-500 text-sm">
-          © {new Date().getFullYear()} OutTheDoorDeals. Not affiliated with any dealership.
-        </p>
-        <p className="mt-1 text-gray-600 text-sm">
-          Questions?{' '}
-          <a href="mailto:support@outthedoordeals.com" className="text-green-500 hover:text-green-400 transition-colors">
-            support@outthedoordeals.com
-          </a>
-        </p>
-      </footer>
+/* ─── Pricing ───────────────────────────────────────────────────────────────── */
+
+const PRICING_FEATURES = [
+  'Live inventory search across 84,000+ dealers',
+  'Smart alternative suggestions for your budget',
+  'Current incentives and local price benchmarks',
+  'A personalized first email to send',
+  'Follow-up, pushback, and closing emails',
+  'A counteroffer email for when dealers reply',
+  'A list of nearby dealers with contact info',
+]
+
+function Pricing() {
+  return (
+    <section id="price">
+      <div className="wrap">
+        <div className="sec-head">
+          <span className="eyebrow">Pricing</span>
+          <h2>One flat fee. No catch.</h2>
+          <p>No subscription, no commission on your savings. When the email comes from your inbox, dealers see a real buyer — and answer like it.</p>
+        </div>
+        <div className="price">
+          <div className="pl">
+            <div className="amt">$50</div>
+            <div className="per">per vehicle · one-time</div>
+            <p className="note">Every dollar you save stays with you. We don&apos;t take a cut — we just hand you the homework and the words.</p>
+          </div>
+          <div className="pr2">
+            <ul>
+              {PRICING_FEATURES.map(f => (
+                <li key={f}><span className="ck">✓</span> {f}</li>
+              ))}
+            </ul>
+            <div className="cr">
+              <button
+                type="button"
+                className="btn btn-blue"
+                onClick={() => document.getElementById('start')?.scrollIntoView({ behavior: 'smooth' })}
+              >
+                Get started — $50
+              </button>
+              <span className="note-inline">No account required.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+/* ─── Footer ────────────────────────────────────────────────────────────────── */
+
+function Footer() {
+  return (
+    <footer>
+      <div className="wrap foot">
+        <a className="brand" href="#"><span className="mark" /> OutTheDoorDeals</a>
+        <span className="s">© 2026 · Not affiliated with any dealership · support@outthedoordeals.com</span>
+      </div>
+    </footer>
+  )
+}
+
+/* ─── Page ──────────────────────────────────────────────────────────────────── */
+
+export default function Page() {
+  return (
+    <main>
+      <Hero />
+      <HowItWorks />
+      <Playbook />
+      <TheMath />
+      <WhereToStart />
+      <Pricing />
+      <Footer />
     </main>
   )
 }
