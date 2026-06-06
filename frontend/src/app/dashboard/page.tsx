@@ -1,6 +1,8 @@
 'use client'
 
 import { useState } from 'react'
+import Header from '@/components/Header'
+import Footer from '@/components/Footer'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080'
 
@@ -84,12 +86,16 @@ export default function DashboardPage() {
   const sectionClass = "bg-white rounded-2xl shadow-sm border border-gray-100 p-6 space-y-4"
 
   return (
-    <main className="min-h-screen bg-gray-50 py-12 px-4">
-      <div className="max-w-3xl mx-auto space-y-8">
+    <div className="page-bg">
+      <Header solid />
+      <main>
+      <div className="wrap page-section" style={{ maxWidth: 860 }}>
+      <div className="space-y-8">
 
         <div>
-          <h1 className="text-2xl font-bold">Operator Dashboard</h1>
-          <p className="text-gray-400 text-sm mt-1">Internal tool — not customer-facing</p>
+          <span className="eyebrow">Internal</span>
+          <h1 className="page-title" style={{ marginTop: 8 }}>Operator dashboard</h1>
+          <p className="page-sub">Internal tool — not customer-facing.</p>
         </div>
 
         {error && (
@@ -141,7 +147,7 @@ export default function DashboardPage() {
           <button
             onClick={sendOutreach}
             disabled={outreachLoading || !emailBody || !dealerEmails || !leadId}
-            className="w-full bg-green-500 hover:bg-green-400 disabled:bg-green-300 text-white font-bold py-3 rounded-lg transition-colors"
+            className="btn btn-blue wide"
           >
             {outreachLoading ? 'Sending...' : 'Send Outreach Emails'}
           </button>
@@ -205,6 +211,9 @@ export default function DashboardPage() {
         </div>
 
       </div>
-    </main>
+      </div>
+      </main>
+      <Footer />
+    </div>
   )
 }

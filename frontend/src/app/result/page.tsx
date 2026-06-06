@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import Header from '@/components/Header'
+import Footer from '@/components/Footer'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080'
 
@@ -268,7 +270,7 @@ function DealerOutreachSection({
           <button
             onClick={findDealers}
             disabled={loading}
-            className="bg-green-500 hover:bg-green-400 disabled:bg-green-300 text-white font-bold px-5 py-2.5 rounded-lg text-sm transition-colors shrink-0"
+            className="bg-blue-600 hover:bg-blue-500 disabled:bg-blue-300 text-white font-bold px-5 py-2.5 rounded-lg text-sm transition-colors shrink-0"
           >
             {loading ? (
               <span className="flex items-center gap-2">
@@ -347,7 +349,7 @@ function DealerOutreachSection({
                           </button>
                           <a
                             href={mailtoLink(email)}
-                            className="text-xs bg-green-500 hover:bg-green-400 text-white font-semibold px-3 py-1 rounded transition-colors shrink-0"
+                            className="text-xs bg-blue-600 hover:bg-blue-500 text-white font-semibold px-3 py-1 rounded transition-colors shrink-0"
                           >
                             Open in Email →
                           </a>
@@ -568,8 +570,11 @@ export default function ResultPage() {
   const purchaseColor = isLease ? 'bg-purple-100 text-purple-700' : isFinance ? 'bg-blue-100 text-blue-700' : 'bg-green-100 text-green-700'
 
   return (
-    <main className="min-h-screen bg-gray-50 py-12 px-4">
-      <div className="max-w-3xl mx-auto space-y-8">
+    <div className="page-bg">
+      <Header solid />
+      <main>
+      <div className="wrap page-section" style={{ maxWidth: 860 }}>
+      <div className="space-y-8">
 
         {/* Header */}
         <div className="text-center">
@@ -715,6 +720,9 @@ export default function ResultPage() {
         </div>
 
       </div>
-    </main>
+      </div>
+      </main>
+      <Footer />
+    </div>
   )
 }

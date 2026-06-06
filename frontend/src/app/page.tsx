@@ -1,11 +1,11 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
-import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { trimStrings } from '@/lib/trim'
 import { fetchMakes, fetchModels, fetchTrims, TaxonomyItem } from '@/lib/taxonomy'
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080'
+import Header from '@/components/Header'
+import Footer from '@/components/Footer'
 
 /* ─── Hooks ─────────────────────────────────────────────────────────────────── */
 
@@ -42,40 +42,6 @@ function useCountUp(target: number, active: boolean, duration = 1500) {
     return () => cancelAnimationFrame(raf)
   }, [target, active, duration])
   return value
-}
-
-/* ─── Types ─────────────────────────────────────────────────────────────────── */
-
-type PreviewResult = {
-  dealerCount: number
-  estimatedVehicleCount: number
-  make: string
-  model: string
-  trim?: string | null
-  year: string
-  zipCode: string
-}
-
-/* ─── Header ────────────────────────────────────────────────────────────────── */
-
-function Header() {
-  const scrollTo = (id: string) => {
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }
-  return (
-    <header className="nav">
-      <div className="wrap nav-in">
-        <a className="brand" href="#"><span className="mark" /> OutTheDoorDeals</a>
-        <nav className="nav-links">
-          <a href="#how" onClick={e => { e.preventDefault(); scrollTo('how') }}>How it works</a>
-          <a href="#playbook" onClick={e => { e.preventDefault(); scrollTo('playbook') }}>The playbook</a>
-          <a href="#cost" onClick={e => { e.preventDefault(); scrollTo('cost') }}>The math</a>
-          <a href="#price" onClick={e => { e.preventDefault(); scrollTo('price') }}>Pricing</a>
-        </nav>
-        <button className="btn btn-cyan" onClick={() => scrollTo('start')}>Get started</button>
-      </div>
-    </header>
-  )
 }
 
 /* ─── Hero (with Deal Card) ─────────────────────────────────────────────────── */
@@ -387,43 +353,10 @@ function TheMath() {
   )
 }
 
-/* ─── Pricing Modal (preserved from previous flow, restyled) ────────────────── */
-
-function PricingModal({ open, onClose, result }: { open: boolean; onClose: () => void; result: PreviewResult | null }) {
-  if (!open) return null
-  const intakeUrl = result
-    ? `/intake?make=${encodeURIComponent(result.make)}&model=${encodeURIComponent(result.model)}` +
-      (result.trim ? `&trim=${encodeURIComponent(result.trim)}` : '') +
-      `&year=${encodeURIComponent(result.year)}`
-    : '/intake'
-  return (
-    <div className="modal-back" onClick={onClose}>
-      <div className="modal-card" onClick={e => e.stopPropagation()}>
-        <div style={{ padding: '28px 30px', borderBottom: '1px solid var(--line)' }}>
-          <div className="eyebrow">Confirm your deal</div>
-          <h3 style={{ fontSize: 22, fontWeight: 800, marginTop: 8, letterSpacing: '-.02em' }}>
-            {result?.year} {result?.make} {result?.model}{result?.trim ? ` ${result.trim}` : ''}
-          </h3>
-          <p style={{ color: 'var(--ink-2)', fontSize: 14.5, marginTop: 6 }}>
-            ~{result?.estimatedVehicleCount.toLocaleString()} vehicles at {result?.dealerCount} dealerships near {result?.zipCode}.
-          </p>
-        </div>
-        <div style={{ padding: '24px 30px 28px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <Link href={intakeUrl} className="btn btn-blue wide" style={{ justifyContent: 'center' }}>
-            Get started — $50 →
-          </Link>
-          <button type="button" onClick={onClose} className="btn btn-line wide" style={{ justifyContent: 'center' }}>
-            Back
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
 /* ─── Where to start (Heritage) ─────────────────────────────────────────────── */
 
 function WhereToStart() {
+  const router = useRouter()
   const [mode, setMode] = useState<'know' | 'looking'>('know')
 
   // ── "I know what I want" — cascading taxonomy dropdowns ──
@@ -435,10 +368,6 @@ function WhereToStart() {
   const [trims,  setTrims]  = useState<TaxonomyItem[]>([])
   const [loadingModels, setLoadingModels] = useState(false)
   const [loadingTrims,  setLoadingTrims]  = useState(false)
-  const [previewResult, setPreviewResult]   = useState<PreviewResult | null>(null)
-  const [previewLoading, setPreviewLoading] = useState(false)
-  const [previewError, setPreviewError]     = useState('')
-  const [showModal, setShowModal]           = useState(false)
 
   useEffect(() => { fetchMakes().then(setMakes) }, [])
   useEffect(() => {
@@ -456,27 +385,17 @@ function WhereToStart() {
 
   const yearOptions = Array.from({ length: 27 }, (_, i) => (new Date().getFullYear() + 1 - i).toString())
 
-  const handleKnowSubmit = async (e: React.FormEvent) => {
+  const handleKnowSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    setPreviewLoading(true); setPreviewError(''); setPreviewResult(null)
-    try {
-      const t = trimStrings(knowForm)
-      const qs = new URLSearchParams({ make: t.make, model: t.model, year: t.year, zipCode: t.zipCode })
-      if (t.trim) qs.set('trim', t.trim)
-      const res = await fetch(`${API_URL}/api/search/preview?${qs.toString()}`)
-      if (!res.ok) throw new Error('Search failed')
-      const data: PreviewResult = await res.json()
-      if (data.dealerCount === 0) {
-        setPreviewError('No dealerships found near that zip code. Try a nearby zip or adjust the trim/year.')
-        return
-      }
-      setPreviewResult(data)
-      setShowModal(true)
-    } catch {
-      setPreviewError('Search unavailable right now. You can still proceed directly to the deal form.')
-    } finally {
-      setPreviewLoading(false)
-    }
+    const t = trimStrings(knowForm)
+    const qs = new URLSearchParams({
+      make:    t.make,
+      model:   t.model,
+      year:    t.year,
+      zipCode: t.zipCode,
+    })
+    if (t.trim) qs.set('trim', t.trim)
+    router.push(`/discover?${qs.toString()}`)
   }
 
   // ── "I'm still looking" — discover handoff ──
@@ -602,28 +521,7 @@ function WhereToStart() {
                     />
                   </div>
                 </div>
-                <button type="submit" className="btn btn-blue wide" disabled={previewLoading}>
-                  {previewLoading ? 'Checking…' : 'Build my emails →'}
-                </button>
-                {previewError && <p className="start-error">{previewError}</p>}
-                {previewResult && !showModal && (
-                  <div className="start-result">
-                    <div className="ok">
-                      ~{previewResult.estimatedVehicleCount.toLocaleString()} {previewResult.make}{' '}
-                      {previewResult.model}{previewResult.trim ? ` ${previewResult.trim}` : ''}s at{' '}
-                      {previewResult.dealerCount} dealership{previewResult.dealerCount !== 1 ? 's' : ''} near {previewResult.zipCode}.
-                    </div>
-                    <div className="sub">Ready to send the first email? Continue for $50.</div>
-                    <button
-                      type="button"
-                      onClick={() => setShowModal(true)}
-                      className="btn btn-blue"
-                      style={{ marginTop: 14 }}
-                    >
-                      Get started — $50 →
-                    </button>
-                  </div>
-                )}
+                <button type="submit" className="btn btn-blue wide">See matching cars →</button>
               </form>
             </div>
 
@@ -686,7 +584,6 @@ function WhereToStart() {
           </div>
         </div>
       </section>
-      <PricingModal open={showModal} onClose={() => setShowModal(false)} result={previewResult} />
     </>
   )
 }
@@ -738,19 +635,6 @@ function Pricing() {
         </div>
       </div>
     </section>
-  )
-}
-
-/* ─── Footer ────────────────────────────────────────────────────────────────── */
-
-function Footer() {
-  return (
-    <footer>
-      <div className="wrap foot">
-        <a className="brand" href="#"><span className="mark" /> OutTheDoorDeals</a>
-        <span className="s">© 2026 · Not affiliated with any dealership · support@outthedoordeals.com</span>
-      </div>
-    </footer>
   )
 }
 

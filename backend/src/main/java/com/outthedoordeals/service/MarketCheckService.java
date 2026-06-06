@@ -1,9 +1,11 @@
 package com.outthedoordeals.service;
 
 import com.outthedoordeals.mapper.CarListingMapper;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.outthedoordeals.model.CarListing;
 import com.outthedoordeals.model.Dealer;
 import com.outthedoordeals.model.InventorySearchParams;
+import com.outthedoordeals.model.ListingDetail;
 import com.outthedoordeals.model.TaxonomyItem;
 import com.outthedoordeals.model.marketcheck.MarketCheckListingDto;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -19,6 +21,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -28,6 +31,7 @@ import java.util.stream.IntStream;
  * Provides:
  *   - searchInventory()             — active car listings near a zip code
  *   - searchDealersWithInventory()  — dealers that have the specific car in stock
+ *   - getListingByVin()             — single active listing for the detail page
  *   - previewCounts()               — vehicle + distinct-dealer counts (landing page preview)
  *
  * Free tier: 500 calls/month, 100-mile radius limit, 5 calls/sec.
@@ -195,6 +199,56 @@ public class MarketCheckService {
         } catch (Exception e) {
             log.error("MarketCheck preview counts failed: {}", e.getMessage(), e);
             return new PreviewCounts(0, 0);
+        }
+    }
+
+    /**
+     * Full detail-page payload: the active listing plus NeoVIN spec decode
+     * (MSRP, engine, MPG, colors, features). Either piece can be empty if the
+     * underlying call returns nothing or fails — the page renders what's present.
+     */
+    public ListingDetail getListingDetailByVin(String vin) {
+        CarListing listing = getListingByVin(vin);
+        if (listing == null) return null;
+        return new ListingDetail(listing, fetchNeoVinSpecs(vin));
+    }
+
+    /** NeoVIN spec decode — returns a flat-ish JSON-as-map, or empty on failure. */
+    private Map<String, Object> fetchNeoVinSpecs(String vin) {
+        if (!isConfigured() || vin == null || vin.isBlank()) return Map.of();
+        String url = baseUrl + "/decode/car/neovin/" + vin + "/specs";
+        try {
+            JsonNode root = fetch(url);
+            // NeoVIN error shape: {"message": "..."} with no vehicle fields
+            if (root.has("message") && root.size() == 1) {
+                log.info("NeoVIN specs unavailable for {}: {}", vin, root.path("message").asText());
+                return Map.of();
+            }
+            return objectMapper.convertValue(root, new TypeReference<Map<String, Object>>() {});
+        } catch (Exception e) {
+            log.error("NeoVIN fetch failed for {}: {}", vin, e.getMessage());
+            return Map.of();
+        }
+    }
+
+    /** Looks up a single active listing by VIN — used by the detail page (/listings/{vin}). */
+    public CarListing getListingByVin(String vin) {
+        if (!isConfigured() || vin == null || vin.isBlank()) return null;
+
+        UriComponentsBuilder b = UriComponentsBuilder.fromHttpUrl(baseUrl + "/search/car/active")
+                .queryParam("vin",  vin)
+                .queryParam("rows", 1);
+
+        try {
+            JsonNode root = fetch(b.build().toUriString());
+            for (JsonNode node : root.path("listings")) {
+                return carListingMapper.toCarListing(objectMapper.treeToValue(node, MarketCheckListingDto.class));
+            }
+            log.info("No active listing found for VIN={}", vin);
+            return null;
+        } catch (Exception e) {
+            log.error("MarketCheck listing-by-VIN failed (vin={}): {}", vin, e.getMessage(), e);
+            return null;
         }
     }
 

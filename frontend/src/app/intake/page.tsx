@@ -4,6 +4,8 @@ import { Suspense } from 'react'
 import { useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { trimStrings } from '@/lib/trim'
+import Header from '@/components/Header'
+import Footer from '@/components/Footer'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080'
 
@@ -68,7 +70,7 @@ const purchaseTypes = [
 
 export default function IntakePage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-gray-50 flex items-center justify-center"><div className="w-6 h-6 border-2 border-green-500 border-t-transparent rounded-full animate-spin" /></div>}>
+    <Suspense fallback={<div className="page-bg" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}><div style={{ width: 24, height: 24, border: '2px solid var(--blue)', borderTopColor: 'transparent', borderRadius: '50%', animation: 'pbin .6s linear infinite' }} /></div>}>
       <IntakeForm />
     </Suspense>
   )
@@ -147,21 +149,24 @@ function IntakeForm() {
     }
   }
 
-  const inputClass = 'w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-green-500 text-gray-900'
-  const labelClass = 'block text-sm font-semibold text-gray-700 mb-1'
+  const inputClass = 'w-full border border-gray-200 bg-white rounded-lg px-4 py-3 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-gray-900'
+  const labelClass = 'block text-sm font-semibold text-slate-700 mb-1'
 
   return (
-    <main className="min-h-screen bg-gray-50 py-12 px-4">
-      <div className="max-w-2xl mx-auto">
+    <div className="page-bg">
+      <Header solid />
+      <main>
+        <div className="wrap page-section" style={{ maxWidth: 760 }}>
 
-        <div className="text-center mb-10">
-          <h1 className="text-3xl font-bold mb-2">Tell Us About Your Deal</h1>
-          <p className="text-gray-500">
-            We'll research current deals in your area, then generate your full negotiation package.
+        <div style={{ textAlign: 'center', marginBottom: 32 }}>
+          <span className="eyebrow">Tell us about your deal</span>
+          <h1 className="page-title" style={{ marginTop: 8 }}>Tell us about your deal</h1>
+          <p className="page-sub">
+            We&apos;ll research current deals in your area, then generate your full negotiation package.
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8 space-y-6">
+        <form onSubmit={handleSubmit} className="space-y-6" style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 22, padding: 32, boxShadow: '0 18px 44px -36px rgba(10,24,56,.4)' }}>
 
           {/* Car Details */}
           <div>
@@ -375,18 +380,14 @@ function IntakeForm() {
             </div>
           )}
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-green-500 hover:bg-green-400 disabled:bg-green-300 text-white font-bold py-4 rounded-lg text-lg transition-colors"
-          >
+          <button type="submit" disabled={loading} className="btn btn-blue wide">
             {loading ? (
               <span className="flex items-center justify-center gap-2">
                 <span className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
                 {loadingStep || 'Working…'}
               </span>
             ) : (
-              'Get My Negotiation Package →'
+              'Get my negotiation package →'
             )}
           </button>
 
@@ -395,6 +396,8 @@ function IntakeForm() {
           </p>
         </form>
       </div>
-    </main>
+      </main>
+      <Footer />
+    </div>
   )
 }

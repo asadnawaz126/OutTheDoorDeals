@@ -434,6 +434,147 @@ footer { padding: 54px 0; background: var(--navy); color: #fff; }
 .foot { display: flex; justify-content: space-between; align-items: center; gap: 22px; flex-wrap: wrap; }
 .foot .s { font-size: 14px; color: #8592b3; }
 
+/* ── Shared header variant for non-landing pages ───────────────────────────── */
+header.nav.solid { position: static; background: #fff; border-bottom: 1px solid var(--line); }
+header.nav.solid .brand { color: var(--ink); }
+header.nav.solid .nav-links { color: var(--ink-2); }
+header.nav.solid .nav-links a { color: var(--ink-2); }
+header.nav.solid .nav-links a:hover { color: var(--ink); }
+
+/* ── Page chrome for non-landing routes ────────────────────────────────────── */
+.page-bg { background: var(--paper-2); min-height: 100vh; }
+.page-section { padding: 40px 0 88px; }
+.page-title { font-size: clamp(28px, 3.4vw, 40px); font-weight: 900; letter-spacing: -.03em; line-height: 1.05; }
+.page-sub { color: var(--ink-2); font-size: 16px; margin-top: 8px; }
+.page-back {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 14px; font-weight: 700; color: var(--ink-2); margin-bottom: 18px;
+  text-decoration: none;
+}
+.page-back:hover { color: var(--blue); }
+
+/* ── Search results: sidebar + card grid ───────────────────────────────────── */
+.results-header { margin-bottom: 28px; display: flex; justify-content: space-between; align-items: flex-end; gap: 22px; flex-wrap: wrap; }
+.results-header .count { color: var(--ink-2); font-size: 15px; font-weight: 600; white-space: nowrap; }
+.results-layout { display: grid; grid-template-columns: 280px 1fr; gap: 28px; align-items: start; }
+
+.filters {
+  background: #fff; border: 1px solid var(--line); border-radius: 18px;
+  padding: 22px; position: sticky; top: 90px;
+}
+.filters .ftitle { font-size: 16px; font-weight: 800; margin-bottom: 16px; letter-spacing: -.01em; }
+.filter-group { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.filter-group label { font-size: 11.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.filter-group input, .filter-group select {
+  background: var(--paper-2); border: 1px solid var(--line-2); border-radius: 9px;
+  padding: 10px 12px; font-family: var(--sans); font-size: 14px; color: var(--ink);
+  outline: none; appearance: none; -webkit-appearance: none;
+}
+.filter-group input:focus, .filter-group select:focus {
+  border-color: var(--blue); background: #fff; box-shadow: 0 0 0 3px rgba(47,114,255,.1);
+}
+.filter-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.filters .frow-btns { display: flex; gap: 8px; margin-top: 18px; }
+.filters .frow-btns .btn { flex: 1; justify-content: center; padding: 10px 12px; font-size: 14px; }
+
+.result-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 18px; }
+.result-card {
+  background: #fff; border: 1px solid var(--line); border-radius: 16px;
+  overflow: hidden; transition: .16s; text-decoration: none; color: inherit;
+  display: flex; flex-direction: column;
+}
+.result-card:hover {
+  border-color: var(--blue); transform: translateY(-2px);
+  box-shadow: 0 18px 44px -28px rgba(10,24,56,.3);
+}
+.result-card .thumb {
+  aspect-ratio: 16 / 10; background: linear-gradient(150deg, #cfe0ff, #eef4ff);
+  position: relative; overflow: hidden;
+}
+.result-card .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.result-card .thumb.placeholder::after {
+  content: ""; position: absolute; left: 22%; right: 22%; bottom: 26%;
+  height: 22%; border-radius: 10px 10px 6px 6px; background: #9bb8f0;
+}
+.result-card .thumb.placeholder::before {
+  content: ""; position: absolute; left: 28%; right: 28%; top: 32%;
+  height: 20%; border-radius: 14px 14px 0 0; background: #bacdf6;
+}
+.result-card .rc-body { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 6px; }
+.result-card .ymm { font-size: 16px; font-weight: 800; letter-spacing: -.01em; }
+.result-card .price { font-size: 22px; font-weight: 900; letter-spacing: -.02em; }
+.result-card .meta { font-size: 13px; color: var(--ink-2); margin-top: 6px; line-height: 1.5; }
+.result-card .dealer { font-size: 12.5px; color: var(--muted); }
+
+.results-empty {
+  background: #fff; border: 1px solid var(--line); border-radius: 16px;
+  padding: 60px 28px; text-align: center; color: var(--ink-2);
+}
+.results-empty h3 { font-size: 22px; font-weight: 800; color: var(--ink); margin-bottom: 8px; }
+
+/* ── Listing detail page ───────────────────────────────────────────────────── */
+.listing-hero {
+  display: grid; grid-template-columns: 1.1fr .9fr; gap: 28px; align-items: start;
+  margin-bottom: 32px;
+}
+.listing-image {
+  aspect-ratio: 4 / 3; border-radius: 22px; overflow: hidden;
+  background: linear-gradient(150deg, #cfe0ff, #eef4ff); position: relative;
+  border: 1px solid var(--line);
+}
+.listing-image img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.listing-image.placeholder::after {
+  content: ""; position: absolute; left: 22%; right: 22%; bottom: 26%;
+  height: 22%; border-radius: 12px 12px 8px 8px; background: #9bb8f0;
+}
+.listing-image.placeholder::before {
+  content: ""; position: absolute; left: 28%; right: 28%; top: 32%;
+  height: 22%; border-radius: 14px 14px 0 0; background: #bacdf6;
+}
+
+.listing-summary {
+  background: #fff; border: 1px solid var(--line); border-radius: 22px;
+  padding: 28px; display: flex; flex-direction: column; gap: 14px;
+  box-shadow: 0 18px 44px -36px rgba(10,24,56,.4);
+}
+.listing-summary .ymmt { font-size: 26px; font-weight: 900; letter-spacing: -.025em; line-height: 1.1; }
+.listing-summary .price-line { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.listing-summary .price { font-size: 38px; font-weight: 900; letter-spacing: -.03em; color: var(--blue-deep); }
+.listing-summary .msrp { font-size: 14px; color: var(--muted); }
+.listing-summary .savings { font-size: 13px; font-weight: 800; color: var(--green); background: var(--green-soft); padding: 4px 10px; border-radius: 999px; }
+.listing-summary .quick {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+  border-top: 1px solid var(--line); padding-top: 16px;
+}
+.listing-summary .quick .qi { display: flex; flex-direction: column; gap: 2px; }
+.listing-summary .quick .qi label { font-size: 11.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.listing-summary .quick .qi span { font-size: 15px; font-weight: 700; color: var(--ink); }
+.listing-summary .cta-row { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+
+.detail-section {
+  background: #fff; border: 1px solid var(--line); border-radius: 18px;
+  padding: 26px 28px; margin-bottom: 22px;
+}
+.detail-section h2 { font-size: 18px; font-weight: 800; letter-spacing: -.015em; margin-bottom: 16px; }
+.spec-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px 28px; }
+.spec-grid .spec { display: flex; justify-content: space-between; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.spec-grid .spec:last-child, .spec-grid .spec:nth-last-child(2):nth-child(odd) { border-bottom: 0; }
+.spec-grid .spec label { font-size: 13.5px; color: var(--ink-2); font-weight: 600; }
+.spec-grid .spec span { font-size: 13.5px; font-weight: 700; color: var(--ink); text-align: right; }
+
+.feature-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.feature-list .feat {
+  font-size: 13px; font-weight: 600; color: var(--ink-2);
+  background: var(--paper-2); padding: 6px 12px; border-radius: 999px;
+  border: 1px solid var(--line);
+}
+
+.dealer-card { display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: start; }
+.dealer-card .dname { font-size: 18px; font-weight: 800; letter-spacing: -.01em; }
+.dealer-card .daddr, .dealer-card .dphone { font-size: 14px; color: var(--ink-2); margin-top: 4px; }
+.dealer-card a.dlink { font-size: 13.5px; font-weight: 700; color: var(--blue); display: inline-flex; gap: 6px; align-items: center; }
+.dealer-card a.dlink:hover { color: var(--blue-deep); }
+
 /* ── Pricing modal (existing flow, restyled to Showroom palette) ───────────── */
 .modal-back {
   position: fixed; inset: 0; z-index: 100;
