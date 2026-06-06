@@ -11,6 +11,10 @@ import { fetchMakes, fetchModels, fetchTrims, TaxonomyItem } from '@/lib/taxonom
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080'
 
+const YEAR_MIN  = 2000
+const YEAR_MAX  = new Date().getFullYear() + 1
+const PRICE_MAX = 200_000
+
 type CarListing = {
   vin: string
   year: number
@@ -276,19 +280,65 @@ function DiscoverContent() {
                 </div>
 
                 <div className="filter-group">
-                  <label>Year</label>
-                  <div className="filter-row">
-                    <input inputMode="numeric" placeholder="From" value={filters.minYear}
-                      onChange={e => setFilters(f => ({ ...f, minYear: e.target.value }))} />
-                    <input inputMode="numeric" placeholder="To" value={filters.maxYear}
-                      onChange={e => setFilters(f => ({ ...f, maxYear: e.target.value }))} />
+                  <div className="slider-head">
+                    <span>Year</span>
+                    <span className="v">
+                      {filters.minYear || YEAR_MIN}{' '}–{' '}{filters.maxYear || YEAR_MAX}
+                    </span>
+                  </div>
+                  <div className="dual-range">
+                    <input
+                      type="range"
+                      className="range"
+                      min={YEAR_MIN}
+                      max={YEAR_MAX}
+                      value={parseInt(filters.minYear) || YEAR_MIN}
+                      onChange={e => {
+                        const v = parseInt(e.target.value)
+                        setFilters(f => ({
+                          ...f,
+                          minYear: v.toString(),
+                          maxYear: (parseInt(f.maxYear) || YEAR_MAX) < v ? v.toString() : f.maxYear,
+                        }))
+                      }}
+                    />
+                    <input
+                      type="range"
+                      className="range"
+                      min={YEAR_MIN}
+                      max={YEAR_MAX}
+                      value={parseInt(filters.maxYear) || YEAR_MAX}
+                      onChange={e => {
+                        const v = parseInt(e.target.value)
+                        setFilters(f => ({
+                          ...f,
+                          maxYear: v.toString(),
+                          minYear: (parseInt(f.minYear) || YEAR_MIN) > v ? v.toString() : f.minYear,
+                        }))
+                      }}
+                    />
                   </div>
                 </div>
 
                 <div className="filter-group">
-                  <label>Max price ($)</label>
-                  <input inputMode="numeric" placeholder="e.g. 35000" value={filters.maxPrice}
-                    onChange={e => setFilters(f => ({ ...f, maxPrice: e.target.value }))} />
+                  <div className="slider-head">
+                    <span>Max price</span>
+                    <span className="v">
+                      {filters.maxPrice ? `$${parseInt(filters.maxPrice).toLocaleString()}` : 'No limit'}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    className="range"
+                    min={0}
+                    max={PRICE_MAX}
+                    step={1000}
+                    value={parseInt(filters.maxPrice) || 0}
+                    onChange={e => {
+                      const v = parseInt(e.target.value)
+                      setFilters(f => ({ ...f, maxPrice: v === 0 ? '' : v.toString() }))
+                    }}
+                  />
                 </div>
 
                 <div className="filter-group">
@@ -354,36 +404,45 @@ function DiscoverContent() {
               )}
               {!loading && listings.length > 0 && (
                 <div className="result-grid">
-                  {listings.map(l => (
-                    <Link
-                      key={l.vin}
-                      href={`/listings/${encodeURIComponent(l.vin)}`}
-                      className="result-card"
-                    >
-                      <div className={`thumb ${l.imageUrl ? '' : 'placeholder'}`}>
-                        {l.imageUrl && (
-                          <img src={l.imageUrl} alt={`${l.year} ${l.make} ${l.model}`} />
-                        )}
-                      </div>
-                      <div className="rc-body">
-                        <div className="ymm">
-                          {l.year} {l.make} {l.model}{l.trim ? ` ${l.trim}` : ''}
+                  {listings.map(l => {
+                    const cond = (l.condition ?? '').toLowerCase()
+                    const condLabel = cond === 'new' ? 'New' : cond === 'cpo' ? 'Certified' : cond === 'used' ? 'Used' : null
+                    // Only show mileage for non-new cars; new listings often have 0/null mileage that
+                    // would otherwise read awkwardly ("New · 0 mi").
+                    const showMileage = cond !== 'new' && l.mileage != null
+                    return (
+                      <Link
+                        key={l.vin}
+                        href={`/listings/${encodeURIComponent(l.vin)}`}
+                        className="result-card"
+                      >
+                        <div className={`thumb ${l.imageUrl ? '' : 'placeholder'}`}>
+                          {l.imageUrl && (
+                            <img src={l.imageUrl} alt={`${l.year} ${l.make} ${l.model}`} />
+                          )}
                         </div>
-                        <div className="price">
-                          {l.price != null ? `$${l.price.toLocaleString()}` : 'Price on request'}
+                        <div className="rc-body">
+                          <div className="ymm">
+                            {l.year} {l.make} {l.model}{l.trim ? ` ${l.trim}` : ''}
+                          </div>
+                          <div className="price">
+                            {l.price != null ? `$${l.price.toLocaleString()}` : 'Price on request'}
+                          </div>
+                          <div className="meta">
+                            {[
+                              condLabel,
+                              showMileage ? `${l.mileage!.toLocaleString()} mi` : null,
+                              l.exteriorColor || null,
+                            ].filter(Boolean).join(' · ')}
+                          </div>
+                          <div className="dealer">
+                            {l.dealerName ?? 'Dealer'}
+                            {l.dealerDistance != null ? ` · ${Math.round(l.dealerDistance)} mi away` : ''}
+                          </div>
                         </div>
-                        <div className="meta">
-                          {l.mileage != null ? `${l.mileage.toLocaleString()} mi` : 'New'}
-                          {l.exteriorColor ? ` · ${l.exteriorColor}` : ''}
-                          {l.condition ? ` · ${l.condition}` : ''}
-                        </div>
-                        <div className="dealer">
-                          {l.dealerName ?? 'Dealer'}
-                          {l.dealerDistance != null ? ` · ${Math.round(l.dealerDistance)} mi away` : ''}
-                        </div>
-                      </div>
-                    </Link>
-                  ))}
+                      </Link>
+                    )
+                  })}
                 </div>
               )}
               {!searched && !loading && (
