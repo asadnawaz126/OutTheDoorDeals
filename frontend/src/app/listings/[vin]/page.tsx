@@ -266,11 +266,6 @@ export default function ListingPage({ params }: { params: { vin: string } }) {
                   Build my emails — $50 →
                 </button>
                 <p className="reassure">No account needed · emails send from your own inbox</p>
-                {externalUrl(l.listingUrl) && (
-                  <a href={externalUrl(l.listingUrl)!} target="_blank" rel="noopener noreferrer" className="alt-link">
-                    View original listing ↗
-                  </a>
-                )}
               </div>
             </div>
           </div>
@@ -328,11 +323,16 @@ export default function ListingPage({ params }: { params: { vin: string } }) {
                   )}
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-end' }}>
-                  {externalUrl(l.dealerWebsite) && (
-                    <a href={externalUrl(l.dealerWebsite)!} target="_blank" rel="noopener noreferrer" className="dlink">
-                      Visit dealer site ↗
-                    </a>
-                  )}
+                  {(() => {
+                    // Prefer the deep VDP (the actual car page on the dealer's site);
+                    // fall back to the dealer homepage when MarketCheck didn't ship one.
+                    const href = externalUrl(l.listingUrl) ?? externalUrl(l.dealerWebsite)
+                    return href ? (
+                      <a href={href} target="_blank" rel="noopener noreferrer" className="dlink">
+                        Visit dealer site ↗
+                      </a>
+                    ) : null
+                  })()}
                   {l.dealerAddress && (
                     <a
                       href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(l.dealerName + ' ' + l.dealerAddress)}`}

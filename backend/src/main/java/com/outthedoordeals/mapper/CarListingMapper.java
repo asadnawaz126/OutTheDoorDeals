@@ -34,7 +34,7 @@ public interface CarListingMapper {
     @Mapping(target = "dealerAddress", expression = "java(formatDealerAddress(dto.getDealer()))")
     @Mapping(target = "imageUrl",      expression = "java(firstPhoto(dto.getMedia()))")
     @Mapping(target = "source",        constant = "marketcheck")
-    @Mapping(target = "listingUrl",    ignore = true)
+    @Mapping(target = "listingUrl",    source = "vdpUrl")
     CarListing toCarListing(MarketCheckListingDto dto);
 
     default String formatDealerAddress(MarketCheckDealerInfoDto dealer) {

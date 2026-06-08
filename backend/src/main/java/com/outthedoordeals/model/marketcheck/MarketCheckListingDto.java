@@ -19,4 +19,8 @@ public class MarketCheckListingDto {
     private Integer                 dom;
     private MarketCheckDealerInfoDto dealer;
     private MarketCheckMediaDto     media;
+
+    // Deep link to the vehicle detail page on the dealer's own site.
+    @JsonProperty("vdp_url")
+    private String vdpUrl;
 }
