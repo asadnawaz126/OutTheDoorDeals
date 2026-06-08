@@ -42,4 +42,14 @@ public class TaxonomyController {
                                                     @RequestParam String model) {
         return ResponseEntity.ok(taxonomyService.getTrims(make, model));
     }
+
+    /**
+     * Year facet for the current make/model (both optional). The /discover page
+     * uses this to bound its min/max year dropdowns to actual inventory.
+     */
+    @GetMapping("/years")
+    public ResponseEntity<List<TaxonomyItem>> years(@RequestParam(required = false) String make,
+                                                    @RequestParam(required = false) String model) {
+        return ResponseEntity.ok(taxonomyService.getYears(make, model));
+    }
 }

@@ -7,12 +7,10 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import Header from '@/components/Header'
 import Footer from '@/components/Footer'
 import { trimStrings } from '@/lib/trim'
-import { fetchMakes, fetchModels, fetchTrims, TaxonomyItem } from '@/lib/taxonomy'
+import { fetchMakes, fetchModels, fetchTrims, fetchYears, TaxonomyItem } from '@/lib/taxonomy'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080'
 
-const YEAR_MIN  = 2000
-const YEAR_MAX  = new Date().getFullYear() + 1
 const PRICE_MAX = 200_000
 
 type CarListing = {
@@ -104,6 +102,9 @@ function DiscoverContent() {
   const [loadingModels, setLoadingModels] = useState(false)
   const [loadingTrims,  setLoadingTrims]  = useState(false)
 
+  // Year dropdown bounds — derived from MarketCheck year facet for the current make/model
+  const [yearOptions, setYearOptions] = useState<number[]>([])
+
   useEffect(() => { fetchMakes().then(setMakes) }, [])
   useEffect(() => {
     if (!filters.make) { setModels([]); setTrims([]); return }
@@ -114,6 +115,19 @@ function DiscoverContent() {
     if (!filters.make || !filters.model) { setTrims([]); return }
     setLoadingTrims(true)
     fetchTrims(filters.make, filters.model).then(t => { setTrims(t); setLoadingTrims(false) })
+  }, [filters.make, filters.model])
+
+  // Year facet bounded by current make/model (falls back to a sensible default range)
+  useEffect(() => {
+    fetchYears(filters.make, filters.model).then(items => {
+      if (items.length === 0) {
+        const max = new Date().getFullYear() + 1
+        setYearOptions(Array.from({ length: 28 }, (_, i) => max - i))
+        return
+      }
+      const years = items.map(i => parseInt(i.name)).filter(n => !isNaN(n)).sort((a, b) => b - a)
+      setYearOptions(years)
+    })
   }, [filters.make, filters.model])
 
   const runSearch = async (f: Filters, q: string) => {
@@ -186,19 +200,47 @@ function DiscoverContent() {
     setQuery('')
   }
 
-  // Title summary
-  const title = (() => {
-    if (query.trim()) return `Results for “${query.trim()}”`
-    const parts: string[] = []
-    if (filters.minYear && filters.maxYear && filters.minYear === filters.maxYear) parts.push(filters.minYear)
-    else if (filters.minYear || filters.maxYear) parts.push(`${filters.minYear || '?'}–${filters.maxYear || '?'}`)
-    if (filters.make)  parts.push(filters.make)
-    if (filters.model) parts.push(filters.model)
-    if (filters.trim)  parts.push(filters.trim)
-    let t = parts.join(' ').trim()
-    if (filters.zipCode) t = (t || 'Cars') + ` near ${filters.zipCode}`
-    return t || 'Search results'
-  })()
+  // Removable filter chips for the page header.
+  // Removing a chip clears that filter, updates the URL, and refires the search.
+  const removeFilter = (patch: Partial<Filters> | { q?: string }) => {
+    const nextFilters: Filters = { ...filters, ...patch } as Filters
+    const nextQuery = 'q' in patch ? (patch.q ?? '') : query
+    if ('q' in patch) setQuery(nextQuery)
+    setFilters(nextFilters)
+    const qs = new URLSearchParams()
+    if (nextQuery.trim()) qs.set('q', nextQuery.trim())
+    if (nextFilters.make)        qs.set('make',       nextFilters.make)
+    if (nextFilters.model)       qs.set('model',      nextFilters.model)
+    if (nextFilters.trim)        qs.set('trim',       nextFilters.trim)
+    if (nextFilters.condition)   qs.set('condition',  nextFilters.condition)
+    if (nextFilters.minYear)     qs.set('minYear',    nextFilters.minYear)
+    if (nextFilters.maxYear)     qs.set('maxYear',    nextFilters.maxYear)
+    if (nextFilters.maxPrice)    qs.set('maxPrice',   nextFilters.maxPrice)
+    if (nextFilters.maxMileage)  qs.set('maxMileage', nextFilters.maxMileage)
+    if (nextFilters.zipCode)     qs.set('zipCode',    nextFilters.zipCode)
+    if (nextFilters.radiusMiles) qs.set('radius',     nextFilters.radiusMiles)
+    router.replace(`/discover?${qs.toString()}`, { scroll: false })
+    runSearch(nextFilters, nextQuery)
+  }
+
+  type Chip = { label: string; value: string; onRemove: () => void }
+  const chips: Chip[] = [
+    query.trim()       && { label: 'Search',    value: query.trim(),                       onRemove: () => removeFilter({ q: '' }) },
+    filters.make       && { label: 'Make',      value: filters.make,                        onRemove: () => removeFilter({ make: '', model: '', trim: '' }) },
+    filters.model      && { label: 'Model',     value: filters.model,                       onRemove: () => removeFilter({ model: '', trim: '' }) },
+    filters.trim       && { label: 'Trim',      value: filters.trim,                        onRemove: () => removeFilter({ trim: '' }) },
+    (filters.minYear || filters.maxYear) && {
+      label: 'Year',
+      value: filters.minYear && filters.maxYear && filters.minYear === filters.maxYear
+        ? filters.minYear
+        : `${filters.minYear || '?'}–${filters.maxYear || '?'}`,
+      onRemove: () => removeFilter({ minYear: '', maxYear: '' }),
+    },
+    filters.condition  && { label: 'Condition', value: filters.condition,                   onRemove: () => removeFilter({ condition: '' }) },
+    filters.maxPrice   && { label: 'Max $',     value: parseInt(filters.maxPrice).toLocaleString(), onRemove: () => removeFilter({ maxPrice: '' }) },
+    filters.maxMileage && { label: 'Max mi',    value: parseInt(filters.maxMileage).toLocaleString(), onRemove: () => removeFilter({ maxMileage: '' }) },
+    filters.zipCode    && { label: 'Zip',       value: filters.zipCode,                     onRemove: () => removeFilter({ zipCode: '' }) },
+  ].filter(Boolean) as Chip[]
 
   return (
     <div className="page-bg">
@@ -206,12 +248,29 @@ function DiscoverContent() {
       <main>
         <div className="wrap page-section">
           <Link href="/" className="page-back">← Back to home</Link>
-          <div className="results-header">
-            <div>
-              <h1 className="page-title">{title}</h1>
-              {searched && <p className="page-sub">{count.toLocaleString()} matching listing{count !== 1 ? 's' : ''}</p>}
-            </div>
+          <div>
+            <h1 className="page-title">Search results</h1>
+            {searched && (
+              <p className="page-sub">{count.toLocaleString()} matching listing{count !== 1 ? 's' : ''}</p>
+            )}
+            {chips.length > 0 && (
+              <div className="chips">
+                {chips.map((c, i) => (
+                  <span key={`${c.label}-${i}`} className="chip">
+                    <span className="lbl">{c.label}:</span>
+                    <span>{c.value}</span>
+                    <button
+                      type="button"
+                      className="x"
+                      aria-label={`Remove ${c.label} filter`}
+                      onClick={c.onRemove}
+                    >×</button>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
+          <div style={{ height: 20 }} />
 
           <div className="results-layout">
             {/* Sidebar */}
@@ -279,45 +338,42 @@ function DiscoverContent() {
                   </select>
                 </div>
 
-                {(() => {
-                  const lo = parseInt(filters.minYear) || YEAR_MIN
-                  const hi = parseInt(filters.maxYear) || YEAR_MAX
-                  const span = YEAR_MAX - YEAR_MIN
-                  const loPct = ((lo - YEAR_MIN) / span) * 100
-                  const hiPct = ((hi - YEAR_MIN) / span) * 100
-                  return (
-                    <div className="filter-group">
-                      <div className="slider-head">
-                        <span>Year</span>
-                        <span className="v">{lo} – {hi}</span>
-                      </div>
-                      <div className="range-dual">
-                        <div className="track" />
-                        <div className="fill" style={{ left: `${loPct}%`, right: `${100 - hiPct}%` }} />
-                        <input
-                          type="range"
-                          min={YEAR_MIN}
-                          max={YEAR_MAX}
-                          value={lo}
-                          onChange={e => {
-                            const v = Math.min(parseInt(e.target.value), hi)
-                            setFilters(f => ({ ...f, minYear: v.toString() }))
-                          }}
-                        />
-                        <input
-                          type="range"
-                          min={YEAR_MIN}
-                          max={YEAR_MAX}
-                          value={hi}
-                          onChange={e => {
-                            const v = Math.max(parseInt(e.target.value), lo)
-                            setFilters(f => ({ ...f, maxYear: v.toString() }))
-                          }}
-                        />
-                      </div>
-                    </div>
-                  )
-                })()}
+                <div className="filter-group">
+                  <label>Year</label>
+                  <div className="filter-row">
+                    <select
+                      value={filters.minYear}
+                      onChange={e => {
+                        const v = e.target.value
+                        setFilters(f => {
+                          const hi = parseInt(f.maxYear)
+                          // If new min is higher than current max, raise max to match
+                          return v && hi && parseInt(v) > hi
+                            ? { ...f, minYear: v, maxYear: v }
+                            : { ...f, minYear: v }
+                        })
+                      }}
+                    >
+                      <option value="">From</option>
+                      {yearOptions.map(y => <option key={y} value={y}>{y}</option>)}
+                    </select>
+                    <select
+                      value={filters.maxYear}
+                      onChange={e => {
+                        const v = e.target.value
+                        setFilters(f => {
+                          const lo = parseInt(f.minYear)
+                          return v && lo && parseInt(v) < lo
+                            ? { ...f, minYear: v, maxYear: v }
+                            : { ...f, maxYear: v }
+                        })
+                      }}
+                    >
+                      <option value="">To</option>
+                      {yearOptions.map(y => <option key={y} value={y}>{y}</option>)}
+                    </select>
+                  </div>
+                </div>
 
                 <div className="filter-group">
                   <div className="slider-head">

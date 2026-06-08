@@ -47,6 +47,12 @@ public class TaxonomyService {
                 () -> marketCheckService.fetchFacet("trim", make, model));
     }
 
+    /** Year facet — optionally narrowed by make and/or model. Used to bound the /discover year dropdowns. */
+    public List<TaxonomyItem> getYears(String make, String model) {
+        String key = "years:" + (make == null ? "" : make) + "|" + (model == null ? "" : model);
+        return load(key, () -> marketCheckService.fetchFacet("year", make, model));
+    }
+
     private List<TaxonomyItem> load(String key, java.util.function.Supplier<List<TaxonomyItem>> fetch) {
         Entry cached = cache.get(key);
         if (cached != null && Instant.now().isBefore(cached.expiresAt)) {

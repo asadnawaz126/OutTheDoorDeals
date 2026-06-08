@@ -93,11 +93,11 @@ public class MarketCheckService {
         if (hasText(params.getTrim()))      b.queryParam("trim",     params.getTrim());
         if (hasText(params.getCondition())) b.queryParam("car_type", params.getCondition());
         String year = yearParam(params.getMinYear(), params.getMaxYear());
-        if (year != null)                   b.queryParam("year",     year);
-        if (params.getMinPrice()    != null) b.queryParam("price_min", params.getMinPrice().intValue());
-        if (params.getMaxPrice()    != null) b.queryParam("price_max", params.getMaxPrice().intValue());
-        if (params.getMaxMileage()  != null) b.queryParam("miles_max", params.getMaxMileage());
-        if (hasText(params.getBodyType()))   b.queryParam("body_type", params.getBodyType());
+        if (year != null)                    b.queryParam("year",         year);
+        String priceRange = rangeParam(params.getMinPrice(), params.getMaxPrice());
+        if (priceRange != null)              b.queryParam("price_range",  priceRange);
+        if (params.getMaxMileage()  != null)  b.queryParam("miles_range",  "0-" + params.getMaxMileage());
+        if (hasText(params.getBodyType()))    b.queryParam("body_type",    params.getBodyType());
 
         try {
             log.info("MarketCheck inventory search: zip={}, make={}, {}={}, condition={}, year={}",
@@ -312,6 +312,17 @@ public class MarketCheckService {
      * Returns null when no year bound is given. The span is capped to keep the URL sane.
      */
     private static final int YEAR_SPAN_CAP = 25;
+
+    /**
+     * MarketCheck's price filter only respects `price_range=lo-hi`; bare `price_max=`
+     * and `price_min=` are silently ignored. Returns null when neither bound is set.
+     */
+    static String rangeParam(Double min, Double max) {
+        if (min == null && max == null) return null;
+        int lo = min != null ? min.intValue() : 0;
+        int hi = max != null ? max.intValue() : Integer.MAX_VALUE;
+        return lo + "-" + hi;
+    }
 
     static String yearParam(Integer minYear, Integer maxYear) {
         if (minYear == null && maxYear == null) return null;

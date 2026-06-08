@@ -13,18 +13,25 @@ export type TaxonomyItem = { name: string; count: number }
 type Cache = {
   makes?: TaxonomyItem[]
   models: Record<string, TaxonomyItem[]>            // key: make
-  trims: Record<string, TaxonomyItem[]>             // key: `${make}|${model}`
+  trims:  Record<string, TaxonomyItem[]>            // key: `${make}|${model}`
+  years:  Record<string, TaxonomyItem[]>            // key: `${make}|${model}` ("" when not set)
 }
 
 function readCache(): Cache {
-  if (typeof window === 'undefined') return { models: {}, trims: {} }
+  const empty: Cache = { models: {}, trims: {}, years: {} }
+  if (typeof window === 'undefined') return empty
   try {
     const raw = sessionStorage.getItem(SESSION_KEY)
-    if (!raw) return { models: {}, trims: {} }
+    if (!raw) return empty
     const parsed = JSON.parse(raw) as Cache
-    return { models: parsed.models ?? {}, trims: parsed.trims ?? {}, makes: parsed.makes }
+    return {
+      makes:  parsed.makes,
+      models: parsed.models ?? {},
+      trims:  parsed.trims  ?? {},
+      years:  parsed.years  ?? {},
+    }
   } catch {
-    return { models: {}, trims: {} }
+    return empty
   }
 }
 
@@ -67,5 +74,17 @@ export async function fetchTrims(make: string, model: string): Promise<TaxonomyI
   if (c.trims[key]) return c.trims[key]
   const data = await getJson(`${API}/api/taxonomy/trims?make=${encodeURIComponent(make)}&model=${encodeURIComponent(model)}`)
   c.trims[key] = data; writeCache(c)
+  return data
+}
+
+export async function fetchYears(make: string, model: string): Promise<TaxonomyItem[]> {
+  const key = `${make || ''}|${model || ''}`
+  const c = readCache()
+  if (c.years[key]) return c.years[key]
+  const qs = new URLSearchParams()
+  if (make)  qs.set('make',  make)
+  if (model) qs.set('model', model)
+  const data = await getJson(`${API}/api/taxonomy/years${qs.toString() ? '?' + qs.toString() : ''}`)
+  c.years[key] = data; writeCache(c)
   return data
 }
