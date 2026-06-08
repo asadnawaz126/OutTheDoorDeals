@@ -17,12 +17,12 @@ OTTD owns the full car buying journey — from "I don't know what car I want" al
 - **Purchase types**: cash, finance, and lease — each with mode-specific pricing targets and scripts
 - **MarketCheck integration (Google Places fully removed)**: dealer inventory, dealer info, single-listing lookup, and taxonomy (makes/models/trims) all come from MarketCheck. See [MarketCheck Integration Notes](#marketcheck-integration-notes) for the field-name quirks we learned the hard way.
 - **Backend-owned taxonomy with caching**: `TaxonomyService` exposes `/api/taxonomy/{makes,models,trims}` backed by a `ConcurrentHashMap` cache with 24h TTL — every dropdown in the app reads from this. Migrate to Redis once we have a database.
-- **Two-page search flow**: structured "I know what I want" or NLP "I'm still looking" → `/discover` (sidebar filters + card grid) → `/listings/{vin}` (full detail with NeoVIN spec decode) → "Build my emails" → modal → `/intake`.
+- **End-to-end flow**: structured "I know what I want" or NLP "I'm still looking" → `/discover` (sidebar filters + card grid) → `/listings/{vin}` (full detail with NeoVIN spec decode) → **`/build-emails/{vin}` 4-step wizard** (Your deal → You → Checkout → Generating → Ready: 4 send-in-order emails + nearby dealer list).
 - **Email scripts**: initial outreach, pushback, leverage, close, and F&I office script
 - **Counteroffer generation**: Claude reads dealer reply and generates a follow-up
 - **Google Sheets logging**: leads, deal packages, outreach, discovery searches, and alternative suggestions tracked automatically
-- **Frontend (Showroom design system)**: Hanken Grotesk + navy/cyan + Heritage palette tokens, shared `Header`/`Footer`/`PricingModal` in `src/components/`, `lib/taxonomy` and `lib/trim` utilities, consistent visual language across landing, /discover, /listings/[vin], /intake, /result, /dashboard.
-- **Pricing**: $50 flat fee — Stripe **not yet wired**; the PricingModal still routes the operator through `/intake` with the car pre-filled and shows an "internal demo" note.
+- **Frontend (Showroom design system)**: Hanken Grotesk + navy/cyan + Heritage palette tokens, shared `Header`/`Footer` in `src/components/`, `lib/taxonomy` and `lib/trim` utilities, consistent visual language across landing, /discover, /listings/[vin], /build-emails/[vin], /dashboard. Legacy /intake and /result kept in tree but unlinked.
+- **Pricing**: $50 flat fee — Stripe **not yet wired**; the `/build-emails/[vin]` wizard's Step 3 shows mock card fields with an "internal demo" banner and the Pay button just advances to the Generating step.
 - **Deployment**: backend on **Render**, frontend on Vercel, custom domain `outthedoordeals.com` (Cloudflare DNS, DNS-only mode for Vercel)
 
 ---
@@ -53,8 +53,12 @@ Click a card → /listings/{vin}
        — NeoVIN auth/decode failures fall through to empty specs map
   → Detail page: price + MSRP + savings, spec grid, features, dealer card, "Build my emails — $50"
         ↓
-PricingModal ("internal demo — Stripe not wired") → /intake?vin=&make=&model=&trim=&year=
-        ↓
+/build-emails/{vin}  (4-step wizard — Stripe not wired; mock Pay button)
+  → Step 1: pay (cash/finance/lease) + timeline + trade-in + ZIP + target OTD
+  → Step 2: name + email + phone
+  → Step 3: mock card fields + "internal demo" banner
+  → Step 4a: POST /api/leads (the wizard's "Pay" submits the lead in the background;
+             the on-screen checklist is just a progress affordance)
 POST /api/leads
         ↓
 DealsResearchService.researchDeals(lead)
@@ -129,13 +133,14 @@ GoogleSheetsService.saveLead + saveDealPackage
 |------|------|
 | `app/page.tsx` | Showroom landing (Hero + Deal Card demo + Playbook tabs + Math count-up + Heritage Where-to-start + Pricing + Footer) |
 | `app/discover/page.tsx` | Unified search results (Showroom-app design): nowrap H1 + count, Sort select, sticky 300px filter rail on desktop / bottom-sheet modal on mobile (Filters button, ✕, Apply, backdrop, Esc to close), 2-col `.lcard` grid (1-col ≤680px). Every card carries a colored **price-read chip** computed by `PriceReadService`. |
-| `app/listings/[vin]/page.tsx` | Detail page (Showroom-app design): gallery + sticky **deal card** (source chip, big blue price, MSRP, price-read banner, 2×2 facts grid, VIN row, "Build my emails — $50" CTA), navy **"Your OutTheDoorDeals read"** panel (eyebrow + headline + paragraph + 3-row meter with cyan→blue bars), specs card, features + dealer panels, footnote. |
-| `app/intake/page.tsx` | Existing intake form, restyled to Showroom |
-| `app/result/page.tsx` | Deal package + scripts + dealer outreach, restyled to Showroom |
+| `app/listings/[vin]/page.tsx` | Detail page (Showroom-app design): gallery + sticky **deal card** (source chip, big blue price, MSRP, price-read banner, 2×2 facts grid, VIN row, "Build my emails — $50" CTA → `/build-emails/[vin]`), navy **"Your OutTheDoorDeals read"** panel (eyebrow + headline + paragraph + 3-row meter with cyan→blue bars), specs card, features + dealer panels, footnote. |
+| `app/build-emails/[vin]/page.tsx` | **The $50 payoff flow** (Showroom-app handoff): 4-step wizard. Step 1 Your deal (Cash/Finance/Lease seg control + timeline + trade-in + ZIP + optional target OTD). Step 2 You (name + email + phone). Step 3 Checkout (mock card fields + included-items list — Stripe still deferred, internal-demo banner shown). Step 4a Generating (spinner + 4-item checklist; the real "done" signal is the `POST /api/leads` response, the checklist just paces user feedback). Step 4b Ready (email rail of 4 send-in-order emails mapped from `scriptInitialOutreach` / `scriptLeverageOffer` / `scriptPushback` / `scriptFinalClose`; mail card with hintbar + headers + [bracket] placeholders highlighted; Copy/Open-in-mail/Mark-as-sent + toast; nearby dealers list via `/api/dealers`). Mock payment per design — gate behind real Stripe before production. |
+| `app/intake/page.tsx` | **Deprecated.** Legacy long-form intake; superseded by `app/build-emails/[vin]` but kept in tree until we're confident in the new flow. No production code links to it after this redesign. |
+| `app/result/page.tsx` | **Deprecated.** Legacy deal-package + script viewer; the new wizard's Step 4b is its replacement. Kept in tree alongside `/intake`. |
 | `app/dashboard/page.tsx` | Operator-only counteroffer + outreach |
 | `components/Header.tsx` | Shared nav; `solid` variant for non-landing pages |
 | `components/Footer.tsx` | Shared footer |
-| `components/PricingModal.tsx` | "Build my emails — $50" prompt; routes to `/intake` with car pre-filled; shows "internal demo, Stripe not wired" note until Phase 2 |
+| `components/PricingModal.tsx` | **Unused after Showroom-app redesign.** The listing CTA now navigates straight to `/build-emails/[vin]`; the wizard's Step 3 is the confirmation surface. Component remains for now in case we re-introduce a lightweight confirmation step. |
 | `lib/taxonomy.ts` | Session-cached thin client for `/api/taxonomy/*` — one round-trip per kind per browser session |
 | `lib/trim.ts` | `trimStrings(value)` — recursive whitespace trim used at every form submit |
 
@@ -181,8 +186,8 @@ Landing page
          → /discover?q=<built NLP string>
   → /discover (card grid + filter sidebar with cascading dropdowns)
   → /listings/{vin} (full detail + NeoVIN specs + dealer)
-  → "Build my emails — $50" → PricingModal → /intake (pre-filled vin/make/model/trim/year)
-  → deal package → scripts (existing flow, restyled to Showroom)
+  → "Build my emails — $50" → /build-emails/{vin} (4-step wizard: Your deal → You → Checkout → Generating → Ready)
+  → 4 send-in-order emails (Copy / Open-in-mail / Mark-as-sent) + nearby dealer list
 ```
 
 #### Discovery Search — Two Modes

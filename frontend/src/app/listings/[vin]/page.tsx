@@ -3,9 +3,9 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import Header from '@/components/Header'
 import Footer from '@/components/Footer'
-import PricingModal, { ModalCar } from '@/components/PricingModal'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080'
 
@@ -73,11 +73,13 @@ const externalUrl = (raw: string | null): string | null => {
 
 export default function ListingPage({ params }: { params: { vin: string } }) {
   const { vin } = params
+  const router = useRouter()
   const [detail, setDetail] = useState<ListingDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError]     = useState('')
-  const [modalOpen, setModalOpen] = useState(false)
   const [activeThumb, setActiveThumb] = useState(0)
+
+  const goBuild = () => router.push(`/build-emails/${encodeURIComponent(vin)}`)
 
   useEffect(() => {
     let cancelled = false
@@ -174,11 +176,6 @@ export default function ListingPage({ params }: { params: { vin: string } }) {
     return { tone: 'fair', html: <>Sticker is <b>{l.priceReadLabel.toLowerCase()}</b>. There&apos;s still room — your emails work the OTD number, not the MSRP.</> }
   })()
 
-  const car: ModalCar = {
-    year: l.year, make: l.make, model: l.model, trim: l.trim,
-    vin: l.vin, listingSource: l.source ?? 'marketcheck',
-  }
-
   const condUpper = (l.condition ?? 'used').toUpperCase()
   const sourceUpper = (l.source ?? 'marketcheck').toUpperCase()
 
@@ -262,7 +259,7 @@ export default function ListingPage({ params }: { params: { vin: string } }) {
                   <span className="v" style={{ fontFamily: 'ui-monospace, monospace' }}>{l.vin}</span>
                 </div>
 
-                <button type="button" className="btn btn-blue cta" onClick={() => setModalOpen(true)}>
+                <button type="button" className="btn btn-blue cta" onClick={goBuild}>
                   Build my emails — $50 →
                 </button>
                 <p className="reassure">No account needed · emails send from your own inbox</p>
@@ -355,7 +352,6 @@ export default function ListingPage({ params }: { params: { vin: string } }) {
         </div>
       </main>
       <Footer />
-      <PricingModal open={modalOpen} onClose={() => setModalOpen(false)} car={car} />
     </div>
   )
 }
