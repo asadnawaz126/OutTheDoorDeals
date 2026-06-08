@@ -14,6 +14,10 @@ import java.util.stream.Stream;
 @Mapper(componentModel = "spring")
 public interface CarListingMapper {
 
+    @Mapping(target = "msrp",          source = "msrp")
+    @Mapping(target = "priceReadLabel", ignore = true)
+    @Mapping(target = "priceReadTone",  ignore = true)
+    @Mapping(target = "priceReadDelta", ignore = true)
     @Mapping(target = "year",          source = "build.year")
     @Mapping(target = "make",          source = "build.make")
     @Mapping(target = "model",         source = "build.model")

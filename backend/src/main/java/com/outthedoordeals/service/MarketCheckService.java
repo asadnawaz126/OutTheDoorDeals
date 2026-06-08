@@ -56,6 +56,7 @@ public class MarketCheckService {
     private final RestTemplate     restTemplate;
     private final ObjectMapper     objectMapper;
     private final CarListingMapper carListingMapper;
+    private final PriceReadService priceReadService;
 
     // ─── Public methods ───────────────────────────────────────────────────────────
 
@@ -106,7 +107,9 @@ public class MarketCheckService {
             JsonNode root = fetch(b.build().toUriString());
             List<CarListing> listings = new ArrayList<>();
             for (JsonNode node : root.path("listings")) {
-                listings.add(carListingMapper.toCarListing(objectMapper.treeToValue(node, MarketCheckListingDto.class)));
+                CarListing l = carListingMapper.toCarListing(objectMapper.treeToValue(node, MarketCheckListingDto.class));
+                priceReadService.annotate(l);
+                listings.add(l);
             }
             log.info("MarketCheck returned {} listings", listings.size());
             return listings;
@@ -211,7 +214,27 @@ public class MarketCheckService {
     public ListingDetail getListingDetailByVin(String vin) {
         CarListing listing = getListingByVin(vin);
         if (listing == null) return null;
-        return new ListingDetail(listing, fetchNeoVinSpecs(vin));
+        Map<String, Object> specs = fetchNeoVinSpecs(vin);
+        // Backfill MSRP from NeoVIN if the listing didn't carry it, then recompute
+        // the price read so the detail page banner reflects the richer signal.
+        if (listing.getMsrp() == null) {
+            Double specMsrp = readNumber(specs.get("msrp"));
+            if (specMsrp == null) specMsrp = readNumber(specs.get("msrp_amount"));
+            if (specMsrp != null && specMsrp > 0) {
+                listing.setMsrp(specMsrp);
+                priceReadService.annotate(listing);
+            }
+        }
+        return new ListingDetail(listing, specs);
+    }
+
+    private static Double readNumber(Object v) {
+        if (v == null) return null;
+        if (v instanceof Number n) return n.doubleValue();
+        if (v instanceof String s && !s.isBlank()) {
+            try { return Double.parseDouble(s); } catch (NumberFormatException ignored) { return null; }
+        }
+        return null;
     }
 
     /** NeoVIN spec decode — returns a flat-ish JSON-as-map, or empty on failure. */
@@ -243,7 +266,9 @@ public class MarketCheckService {
         try {
             JsonNode root = fetch(b.build().toUriString());
             for (JsonNode node : root.path("listings")) {
-                return carListingMapper.toCarListing(objectMapper.treeToValue(node, MarketCheckListingDto.class));
+                CarListing l = carListingMapper.toCarListing(objectMapper.treeToValue(node, MarketCheckListingDto.class));
+                priceReadService.annotate(l);
+                return l;
             }
             log.info("No active listing found for VIN={}", vin);
             return null;

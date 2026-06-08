@@ -21,6 +21,7 @@ type CarListing = {
   trim: string | null
   condition: string | null
   price: number | null
+  msrp: number | null
   mileage: number | null
   exteriorColor: string | null
   dealerId: string | null
@@ -33,6 +34,9 @@ type CarListing = {
   imageUrl: string | null
   daysOnMarket: number | null
   source: string | null
+  priceReadLabel: string | null
+  priceReadTone: 'over' | 'fair' | 'under' | null
+  priceReadDelta: number | null
 }
 
 type Filters = {
@@ -48,6 +52,8 @@ type Filters = {
   radiusMiles: string
 }
 
+type SortMode = 'read' | 'price-asc' | 'price-desc' | 'distance' | 'newest'
+
 export default function DiscoverPage() {
   return (
     <Suspense fallback={
@@ -62,7 +68,6 @@ export default function DiscoverPage() {
 }
 
 function readFiltersFromParams(p: URLSearchParams): { filters: Filters; q: string } {
-  // Single 'year' from the 'know' flow → set both minYear and maxYear
   const singleYear = p.get('year') || ''
   return {
     q: p.get('q') || '',
@@ -93,16 +98,14 @@ function DiscoverContent() {
   const [loading, setLoading]   = useState(false)
   const [error, setError]       = useState('')
   const [searched, setSearched] = useState(false)
+  const [sort, setSort]         = useState<SortMode>('read')
   const didAutoSearch = useRef(false)
 
-  // Taxonomy dropdown state — session-cached via lib/taxonomy
   const [makes,  setMakes]  = useState<TaxonomyItem[]>([])
   const [models, setModels] = useState<TaxonomyItem[]>([])
   const [trims,  setTrims]  = useState<TaxonomyItem[]>([])
   const [loadingModels, setLoadingModels] = useState(false)
   const [loadingTrims,  setLoadingTrims]  = useState(false)
-
-  // Year dropdown bounds — derived from MarketCheck year facet for the current make/model
   const [yearOptions, setYearOptions] = useState<number[]>([])
 
   useEffect(() => { fetchMakes().then(setMakes) }, [])
@@ -116,8 +119,6 @@ function DiscoverContent() {
     setLoadingTrims(true)
     fetchTrims(filters.make, filters.model).then(t => { setTrims(t); setLoadingTrims(false) })
   }, [filters.make, filters.model])
-
-  // Year facet bounded by current make/model (falls back to a sensible default range)
   useEffect(() => {
     fetchYears(filters.make, filters.model).then(items => {
       if (items.length === 0) {
@@ -163,7 +164,6 @@ function DiscoverContent() {
     }
   }
 
-  // Auto-search once if URL has any meaningful params
   useEffect(() => {
     if (didAutoSearch.current) return
     if (initial.q || initial.filters.make || initial.filters.zipCode) {
@@ -173,8 +173,21 @@ function DiscoverContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const handleApply = (e: React.FormEvent) => {
-    e.preventDefault()
+  // Mobile bottom-sheet open/close — adds `filters-open` to <body> per handoff.
+  const [sheetOpen, setSheetOpen] = useState(false)
+  useEffect(() => {
+    const cls = 'filters-open'
+    if (sheetOpen) document.body.classList.add(cls); else document.body.classList.remove(cls)
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSheetOpen(false) }
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.body.classList.remove(cls)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [sheetOpen])
+
+  const handleApply = (e?: React.FormEvent) => {
+    e?.preventDefault()
     const qs = new URLSearchParams()
     if (query.trim()) qs.set('q', query.trim())
     if (filters.make)        qs.set('make',       filters.make)
@@ -189,6 +202,7 @@ function DiscoverContent() {
     if (filters.radiusMiles) qs.set('radius',     filters.radiusMiles)
     router.replace(`/discover?${qs.toString()}`, { scroll: false })
     runSearch(filters, query)
+    setSheetOpen(false)
   }
 
   const handleReset = () => {
@@ -200,8 +214,6 @@ function DiscoverContent() {
     setQuery('')
   }
 
-  // Removable filter chips for the page header.
-  // Removing a chip clears that filter, updates the URL, and refires the search.
   const removeFilter = (patch: Partial<Filters> | { q?: string }) => {
     const nextFilters: Filters = { ...filters, ...patch } as Filters
     const nextQuery = 'q' in patch ? (patch.q ?? '') : query
@@ -242,203 +254,260 @@ function DiscoverContent() {
     filters.zipCode    && { label: 'Zip',       value: filters.zipCode,                     onRemove: () => removeFilter({ zipCode: '' }) },
   ].filter(Boolean) as Chip[]
 
+  // Apply client-side sort to whatever the backend returned. "Best price read" floats
+  // under-market and fair listings to the top; over-MSRP sinks.
+  const sortedListings = (() => {
+    const arr = [...listings]
+    const readRank = (t: string | null) => t === 'under' ? 0 : t === 'fair' ? 1 : t === 'over' ? 2 : 3
+    switch (sort) {
+      case 'price-asc':  return arr.sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity))
+      case 'price-desc': return arr.sort((a, b) => (b.price ?? -Infinity) - (a.price ?? -Infinity))
+      case 'distance':   return arr.sort((a, b) => (a.dealerDistance ?? Infinity) - (b.dealerDistance ?? Infinity))
+      case 'newest':     return arr.sort((a, b) => (b.year ?? 0) - (a.year ?? 0))
+      case 'read':       return arr.sort((a, b) => readRank(a.priceReadTone) - readRank(b.priceReadTone))
+      default:           return arr
+    }
+  })()
+
+  // Compose the headline from the active filters (kept on one line, per handoff)
+  const heroTitle = (() => {
+    const parts: string[] = []
+    if (filters.minYear && filters.maxYear && filters.minYear === filters.maxYear) parts.push(filters.minYear)
+    if (filters.make) parts.push(filters.make)
+    if (filters.model) parts.push(filters.model)
+    if (filters.trim) parts.push(filters.trim)
+    if (parts.length === 0) parts.push('All vehicles')
+    if (filters.zipCode) parts.push(`near ${filters.zipCode}`)
+    return parts.join(' ')
+  })()
+
+  const sheetClose = () => setSheetOpen(false)
+
+  // The filter form is rendered once and shared by both desktop rail and mobile sheet.
+  const filterForm = (
+    <form className="filters" onSubmit={handleApply}>
+      <span className="grabber" />
+      <div className="filters-head">
+        <h2>Filters</h2>
+        <div className="fh-right">
+          <button type="button" className="clear" onClick={handleReset}>Clear all</button>
+          <button type="button" className="fclose" aria-label="Close filters" onClick={sheetClose}>✕</button>
+        </div>
+      </div>
+
+      <div className="filter-group">
+        <div className="flabel">Search text</div>
+        <input placeholder="e.g. used SUV under $30k"
+               value={query} onChange={e => setQuery(e.target.value)} />
+      </div>
+      <div className="filter-group">
+        <div className="flabel">Make</div>
+        <select
+          value={filters.make}
+          disabled={makes.length === 0}
+          onChange={e => setFilters(f => ({ ...f, make: e.target.value, model: '', trim: '' }))}
+        >
+          <option value="">{makes.length === 0 ? 'Loading…' : 'Any'}</option>
+          {[...makes].sort((a, b) => a.name.localeCompare(b.name)).map(m =>
+            <option key={m.name} value={m.name}>{m.name}</option>
+          )}
+        </select>
+      </div>
+      <div className="filter-group">
+        <div className="flabel">Model</div>
+        <select
+          value={filters.model}
+          disabled={!filters.make || loadingModels}
+          onChange={e => setFilters(f => ({ ...f, model: e.target.value, trim: '' }))}
+        >
+          <option value="">
+            {!filters.make ? 'Pick make first'
+              : loadingModels ? 'Loading…'
+              : models.length === 0 ? 'No models'
+              : 'Any'}
+          </option>
+          {[...models].sort((a, b) => a.name.localeCompare(b.name)).map(m =>
+            <option key={m.name} value={m.name}>{m.name}</option>
+          )}
+        </select>
+      </div>
+      <div className="filter-group">
+        <div className="flabel">Trim</div>
+        <select
+          value={filters.trim}
+          disabled={!filters.model || loadingTrims}
+          onChange={e => setFilters(f => ({ ...f, trim: e.target.value }))}
+        >
+          <option value="">
+            {!filters.model ? 'Pick model first'
+              : loadingTrims ? 'Loading…'
+              : 'Any trim'}
+          </option>
+          {[...trims].sort((a, b) => a.name.localeCompare(b.name)).map(t =>
+            <option key={t.name} value={t.name}>{t.name}</option>
+          )}
+        </select>
+      </div>
+
+      <div className="fdiv" />
+
+      <div className="filter-group">
+        <div className="flabel">Year</div>
+        <div className="filter-row">
+          <select
+            value={filters.minYear}
+            onChange={e => {
+              const v = e.target.value
+              setFilters(f => {
+                const hi = parseInt(f.maxYear)
+                return v && hi && parseInt(v) > hi ? { ...f, minYear: v, maxYear: v } : { ...f, minYear: v }
+              })
+            }}
+          >
+            <option value="">From</option>
+            {yearOptions.map(y => <option key={y} value={y}>{y}</option>)}
+          </select>
+          <select
+            value={filters.maxYear}
+            onChange={e => {
+              const v = e.target.value
+              setFilters(f => {
+                const lo = parseInt(f.minYear)
+                return v && lo && parseInt(v) < lo ? { ...f, minYear: v, maxYear: v } : { ...f, maxYear: v }
+              })
+            }}
+          >
+            <option value="">To</option>
+            {yearOptions.map(y => <option key={y} value={y}>{y}</option>)}
+          </select>
+        </div>
+      </div>
+
+      <div className="filter-group">
+        <div className="flabel">
+          <span>Max price</span>
+          <span className="val">{filters.maxPrice ? `$${parseInt(filters.maxPrice).toLocaleString()}` : 'No limit'}</span>
+        </div>
+        <input
+          type="range"
+          className="range"
+          min={0}
+          max={PRICE_MAX}
+          step={1000}
+          value={parseInt(filters.maxPrice) || 0}
+          onChange={e => {
+            const v = parseInt(e.target.value)
+            setFilters(f => ({ ...f, maxPrice: v === 0 ? '' : v.toString() }))
+          }}
+        />
+      </div>
+
+      <div className="filter-group">
+        <div className="flabel">Max mileage</div>
+        <input inputMode="numeric" placeholder="e.g. 60000" value={filters.maxMileage}
+               onChange={e => setFilters(f => ({ ...f, maxMileage: e.target.value }))} />
+      </div>
+
+      <div className="filter-group">
+        <div className="flabel">Condition</div>
+        <select value={filters.condition}
+                onChange={e => setFilters(f => ({ ...f, condition: e.target.value }))}>
+          <option value="">Any</option>
+          <option value="new">New</option>
+          <option value="used">Used</option>
+          <option value="cpo">Certified pre-owned</option>
+        </select>
+      </div>
+
+      <div className="filter-group">
+        <div className="flabel">Zip code</div>
+        <input inputMode="numeric" placeholder="90210" value={filters.zipCode}
+               onChange={e => setFilters(f => ({ ...f, zipCode: e.target.value }))} />
+      </div>
+      <div className="filter-group">
+        <div className="flabel">Radius</div>
+        <select value={filters.radiusMiles}
+                onChange={e => setFilters(f => ({ ...f, radiusMiles: e.target.value }))}>
+          <option value="25">25 mi</option>
+          <option value="50">50 mi</option>
+          <option value="100">100 mi</option>
+        </select>
+      </div>
+
+      <div className="frow-btns">
+        <button type="submit" className="btn btn-blue" disabled={loading}>
+          {loading ? '…' : 'Apply'}
+        </button>
+      </div>
+      {/* Sticky footer button shown only inside the mobile sheet */}
+      <button type="button" className="filters-apply" onClick={() => handleApply()}>
+        {loading ? 'Searching…' : searched ? `Show ${count.toLocaleString()} result${count !== 1 ? 's' : ''}` : 'Apply filters'}
+      </button>
+    </form>
+  )
+
   return (
     <div className="page-bg">
       <Header solid />
       <main>
-        <div className="wrap page-section">
+        <div className="wrap search-head">
           <Link href="/" className="page-back">← Back to home</Link>
-          <div>
-            <h1 className="page-title">Search results</h1>
-            {searched && (
-              <p className="page-sub">{count.toLocaleString()} matching listing{count !== 1 ? 's' : ''}</p>
-            )}
-            {chips.length > 0 && (
-              <div className="chips">
-                {chips.map((c, i) => (
-                  <span key={`${c.label}-${i}`} className="chip">
-                    <span className="lbl">{c.label}:</span>
-                    <span>{c.value}</span>
-                    <button
-                      type="button"
-                      className="x"
-                      aria-label={`Remove ${c.label} filter`}
-                      onClick={c.onRemove}
-                    >×</button>
-                  </span>
-                ))}
+          <div className="head-row">
+            <div className="hcol">
+              <h1>{heroTitle}</h1>
+              <p className="count">
+                {searched
+                  ? <><b>{count.toLocaleString()}</b> matching listing{count !== 1 ? 's' : ''} · sorted by {sortLabel(sort)}</>
+                  : 'Set your filters to start searching.'}
+              </p>
+            </div>
+            <div className="controls">
+              <button
+                type="button"
+                className="filters-toggle"
+                aria-label="Open filters"
+                onClick={() => setSheetOpen(true)}
+              >
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                  <path d="M2 4h12M5 8h6M7 12h2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/>
+                </svg>
+                Filters
+              </button>
+              <div className="sort">
+                <label htmlFor="sortsel">Sort</label>
+                <select id="sortsel" value={sort} onChange={e => setSort(e.target.value as SortMode)}>
+                  <option value="read">Best price read</option>
+                  <option value="price-asc">Price: low to high</option>
+                  <option value="price-desc">Price: high to low</option>
+                  <option value="distance">Distance: nearest</option>
+                  <option value="newest">Newest listings</option>
+                </select>
               </div>
-            )}
+            </div>
           </div>
-          <div style={{ height: 20 }} />
+          {chips.length > 0 && (
+            <div className="chips">
+              {chips.map((c, i) => (
+                <span key={`${c.label}-${i}`} className="chip">
+                  <span className="lbl">{c.label}:</span>
+                  <span>{c.value}</span>
+                  <button
+                    type="button"
+                    className="x"
+                    aria-label={`Remove ${c.label} filter`}
+                    onClick={c.onRemove}
+                  >×</button>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
 
+        <div className="wrap">
           <div className="results-layout">
-            {/* Sidebar */}
-            <aside>
-              <form className="filters" onSubmit={handleApply}>
-                <div className="ftitle">Filters</div>
+            <aside className="filters-shell">{filterForm}</aside>
 
-                <div className="filter-group">
-                  <label htmlFor="f-q">Search text</label>
-                  <input
-                    id="f-q"
-                    placeholder="e.g. used SUV under $30k"
-                    value={query}
-                    onChange={e => setQuery(e.target.value)}
-                  />
-                </div>
-
-                <div className="filter-group">
-                  <label>Make</label>
-                  <select
-                    value={filters.make}
-                    disabled={makes.length === 0}
-                    onChange={e => setFilters(f => ({ ...f, make: e.target.value, model: '', trim: '' }))}
-                  >
-                    <option value="">{makes.length === 0 ? 'Loading…' : 'Any'}</option>
-                    {[...makes].sort((a, b) => a.name.localeCompare(b.name)).map(m =>
-                      <option key={m.name} value={m.name}>{m.name}</option>
-                    )}
-                  </select>
-                </div>
-                <div className="filter-group">
-                  <label>Model</label>
-                  <select
-                    value={filters.model}
-                    disabled={!filters.make || loadingModels}
-                    onChange={e => setFilters(f => ({ ...f, model: e.target.value, trim: '' }))}
-                  >
-                    <option value="">
-                      {!filters.make ? 'Pick make first'
-                        : loadingModels ? 'Loading…'
-                        : models.length === 0 ? 'No models'
-                        : 'Any'}
-                    </option>
-                    {[...models].sort((a, b) => a.name.localeCompare(b.name)).map(m =>
-                      <option key={m.name} value={m.name}>{m.name}</option>
-                    )}
-                  </select>
-                </div>
-                <div className="filter-group">
-                  <label>Trim</label>
-                  <select
-                    value={filters.trim}
-                    disabled={!filters.model || loadingTrims}
-                    onChange={e => setFilters(f => ({ ...f, trim: e.target.value }))}
-                  >
-                    <option value="">
-                      {!filters.model ? 'Pick model first'
-                        : loadingTrims ? 'Loading…'
-                        : trims.length === 0 ? 'Any trim'
-                        : 'Any trim'}
-                    </option>
-                    {[...trims].sort((a, b) => a.name.localeCompare(b.name)).map(t =>
-                      <option key={t.name} value={t.name}>{t.name}</option>
-                    )}
-                  </select>
-                </div>
-
-                <div className="filter-group">
-                  <label>Year</label>
-                  <div className="filter-row">
-                    <select
-                      value={filters.minYear}
-                      onChange={e => {
-                        const v = e.target.value
-                        setFilters(f => {
-                          const hi = parseInt(f.maxYear)
-                          // If new min is higher than current max, raise max to match
-                          return v && hi && parseInt(v) > hi
-                            ? { ...f, minYear: v, maxYear: v }
-                            : { ...f, minYear: v }
-                        })
-                      }}
-                    >
-                      <option value="">From</option>
-                      {yearOptions.map(y => <option key={y} value={y}>{y}</option>)}
-                    </select>
-                    <select
-                      value={filters.maxYear}
-                      onChange={e => {
-                        const v = e.target.value
-                        setFilters(f => {
-                          const lo = parseInt(f.minYear)
-                          return v && lo && parseInt(v) < lo
-                            ? { ...f, minYear: v, maxYear: v }
-                            : { ...f, maxYear: v }
-                        })
-                      }}
-                    >
-                      <option value="">To</option>
-                      {yearOptions.map(y => <option key={y} value={y}>{y}</option>)}
-                    </select>
-                  </div>
-                </div>
-
-                <div className="filter-group">
-                  <div className="slider-head">
-                    <span>Max price</span>
-                    <span className="v">
-                      {filters.maxPrice ? `$${parseInt(filters.maxPrice).toLocaleString()}` : 'No limit'}
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    className="range"
-                    min={0}
-                    max={PRICE_MAX}
-                    step={1000}
-                    value={parseInt(filters.maxPrice) || 0}
-                    onChange={e => {
-                      const v = parseInt(e.target.value)
-                      setFilters(f => ({ ...f, maxPrice: v === 0 ? '' : v.toString() }))
-                    }}
-                  />
-                </div>
-
-                <div className="filter-group">
-                  <label>Max mileage</label>
-                  <input inputMode="numeric" placeholder="e.g. 60000" value={filters.maxMileage}
-                    onChange={e => setFilters(f => ({ ...f, maxMileage: e.target.value }))} />
-                </div>
-
-                <div className="filter-group">
-                  <label>Condition</label>
-                  <select value={filters.condition}
-                    onChange={e => setFilters(f => ({ ...f, condition: e.target.value }))}>
-                    <option value="">Any</option>
-                    <option value="new">New</option>
-                    <option value="used">Used</option>
-                    <option value="cpo">Certified pre-owned</option>
-                  </select>
-                </div>
-
-                <div className="filter-group">
-                  <label>Zip code</label>
-                  <input inputMode="numeric" placeholder="90210" value={filters.zipCode}
-                    onChange={e => setFilters(f => ({ ...f, zipCode: e.target.value }))} />
-                </div>
-                <div className="filter-group">
-                  <label>Radius</label>
-                  <select value={filters.radiusMiles}
-                    onChange={e => setFilters(f => ({ ...f, radiusMiles: e.target.value }))}>
-                    <option value="25">25 mi</option>
-                    <option value="50">50 mi</option>
-                    <option value="100">100 mi</option>
-                  </select>
-                </div>
-
-                <div className="frow-btns">
-                  <button type="submit" className="btn btn-blue" disabled={loading}>
-                    {loading ? '…' : 'Apply'}
-                  </button>
-                  <button type="button" className="btn btn-line" onClick={handleReset}>Reset</button>
-                </div>
-              </form>
-            </aside>
-
-            {/* Results */}
-            <div>
+            <main className="results-col">
               {loading && (
                 <div className="results-empty">
                   <h3>Searching…</h3>
@@ -457,47 +526,9 @@ function DiscoverContent() {
                   <p>Try widening your filters or a different zip code.</p>
                 </div>
               )}
-              {!loading && listings.length > 0 && (
-                <div className="result-grid">
-                  {listings.map(l => {
-                    const cond = (l.condition ?? '').toLowerCase()
-                    const condLabel = cond === 'new' ? 'New' : cond === 'cpo' ? 'Certified' : cond === 'used' ? 'Used' : null
-                    // Only show mileage for non-new cars; new listings often have 0/null mileage that
-                    // would otherwise read awkwardly ("New · 0 mi").
-                    const showMileage = cond !== 'new' && l.mileage != null
-                    return (
-                      <Link
-                        key={l.vin}
-                        href={`/listings/${encodeURIComponent(l.vin)}`}
-                        className="result-card"
-                      >
-                        <div className={`thumb ${l.imageUrl ? '' : 'placeholder'}`}>
-                          {l.imageUrl && (
-                            <img src={l.imageUrl} alt={`${l.year} ${l.make} ${l.model}`} />
-                          )}
-                        </div>
-                        <div className="rc-body">
-                          <div className="ymm">
-                            {l.year} {l.make} {l.model}{l.trim ? ` ${l.trim}` : ''}
-                          </div>
-                          <div className="price">
-                            {l.price != null ? `$${l.price.toLocaleString()}` : 'Price on request'}
-                          </div>
-                          <div className="meta">
-                            {[
-                              condLabel,
-                              showMileage ? `${l.mileage!.toLocaleString()} mi` : null,
-                              l.exteriorColor || null,
-                            ].filter(Boolean).join(' · ')}
-                          </div>
-                          <div className="dealer">
-                            {l.dealerName ?? 'Dealer'}
-                            {l.dealerDistance != null ? ` · ${Math.round(l.dealerDistance)} mi away` : ''}
-                          </div>
-                        </div>
-                      </Link>
-                    )
-                  })}
+              {!loading && sortedListings.length > 0 && (
+                <div className="results">
+                  {sortedListings.map(l => <ListingCard key={l.vin} l={l} />)}
                 </div>
               )}
               {!searched && !loading && (
@@ -506,11 +537,62 @@ function DiscoverContent() {
                   <p>Use the filters on the left, or type a quick description in “Search text”.</p>
                 </div>
               )}
-            </div>
+            </main>
           </div>
         </div>
       </main>
+
+      <div className="fbackdrop" onClick={sheetClose} />
       <Footer />
     </div>
+  )
+}
+
+function sortLabel(s: SortMode): string {
+  switch (s) {
+    case 'price-asc':  return 'price (low to high)'
+    case 'price-desc': return 'price (high to low)'
+    case 'distance':   return 'distance'
+    case 'newest':     return 'newest listings'
+    case 'read':
+    default:           return 'best price read'
+  }
+}
+
+function ListingCard({ l }: { l: CarListing }) {
+  const cond  = (l.condition ?? '').toLowerCase()
+  const condLabel =
+    cond === 'new' ? 'New' :
+    cond === 'cpo' ? 'Certified' :
+    cond === 'used' ? 'Used' : null
+  const condClass = cond === 'new' ? 'new' : ''
+  const dist = l.dealerDistance != null ? `${Math.round(l.dealerDistance)} mi` : ''
+  return (
+    <Link href={`/listings/${encodeURIComponent(l.vin)}`} className="lcard">
+      <div className="photo">
+        {l.imageUrl
+          ? <img src={l.imageUrl} alt={`${l.year} ${l.make} ${l.model}`} />
+          : <span className="ghost" />}
+        {condLabel && <span className={`pin ${condClass}`}>{condLabel}</span>}
+        <span className="ph-tag">Listing photo</span>
+      </div>
+      <div className="lbody">
+        <h3>{l.year} {l.make} {l.model}{l.trim ? ` ${l.trim}` : ''}</h3>
+        <div className="priceline">
+          <span className="price">{l.price != null ? `$${l.price.toLocaleString()}` : 'Price on request'}</span>
+          {l.msrp != null && <span className="msrp">MSRP ${l.msrp.toLocaleString()}</span>}
+        </div>
+        {l.priceReadTone && l.priceReadLabel && (
+          <span className={`read ${l.priceReadTone}`}>
+            <span className="dot" />{l.priceReadLabel}
+          </span>
+        )}
+        <div className="dealer">
+          <span className="dname">{l.dealerName ?? 'Dealer'}</span>
+          {dist && <span className="dist">{dist}</span>}
+        </div>
+        <span className="view">View listing →</span>
+      </div>
+    </Link>
   )
 }

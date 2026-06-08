@@ -111,7 +111,8 @@ GoogleSheetsService.saveLead + saveDealPackage
 
 | Component | Purpose |
 |-----------|---------|
-| `MarketCheckService` | Inventory search + dealer dedup + listing-by-VIN + NeoVIN spec decode + taxonomy facets. Sole MarketCheck client. |
+| `MarketCheckService` | Inventory search + dealer dedup + listing-by-VIN + NeoVIN spec decode + taxonomy facets. Sole MarketCheck client. Annotates every `CarListing` via `PriceReadService` after mapping. |
+| `PriceReadService` | Computes the **price read** on every `CarListing`: classifies `price − msrp` as `over` / `fair` / `under` (±$200 threshold) and writes `priceReadLabel` / `priceReadTone` / `priceReadDelta`. NeoVIN MSRP backfill happens in `getListingDetailByVin` before the second annotate pass. |
 | `TaxonomyService` | Wraps `MarketCheckService.fetchFacet` with a `ConcurrentHashMap` cache (24h TTL) keyed by `makes` / `models:{make}` / `trims:{make}|{model}` / `years:{make}|{model}`. Replace with Redis when DB lands. |
 | `TaxonomyController` | `GET /api/taxonomy/{makes,models,trims,years}` |
 | `ListingsController` | `GET /api/listings/{vin}` returns `ListingDetail` (CarListing + NeoVIN specs map) |
@@ -126,8 +127,8 @@ GoogleSheetsService.saveLead + saveDealPackage
 | Path | Role |
 |------|------|
 | `app/page.tsx` | Showroom landing (Hero + Deal Card demo + Playbook tabs + Math count-up + Heritage Where-to-start + Pricing + Footer) |
-| `app/discover/page.tsx` | Unified search results — handles both structured (make/model/trim/year/zip prefill) and NLP (`?q=`) modes. Cascading taxonomy dropdowns in sidebar. |
-| `app/listings/[vin]/page.tsx` | Detail page — image, price + MSRP/savings, specs (NeoVIN), features, dealer card, "Build my emails — $50" CTA |
+| `app/discover/page.tsx` | Unified search results (Showroom-app design): nowrap H1 + count, Sort select, sticky 300px filter rail on desktop / bottom-sheet modal on mobile (Filters button, ✕, Apply, backdrop, Esc to close), 2-col `.lcard` grid (1-col ≤680px). Every card carries a colored **price-read chip** computed by `PriceReadService`. |
+| `app/listings/[vin]/page.tsx` | Detail page (Showroom-app design): gallery + sticky **deal card** (source chip, big blue price, MSRP, price-read banner, 2×2 facts grid, VIN row, "Build my emails — $50" CTA), navy **"Your OutTheDoorDeals read"** panel (eyebrow + headline + paragraph + 3-row meter with cyan→blue bars), specs card, features + dealer panels, footnote. |
 | `app/intake/page.tsx` | Existing intake form, restyled to Showroom |
 | `app/result/page.tsx` | Deal package + scripts + dealer outreach, restyled to Showroom |
 | `app/dashboard/page.tsx` | Operator-only counteroffer + outreach |
@@ -143,7 +144,8 @@ GoogleSheetsService.saveLead + saveDealPackage
 - **Showroom palette** (CSS custom properties in `globals.css`): `--navy`, `--navy-2`, `--cyan`, `--blue`, `--blue-soft`, `--ink`, `--ink-2`, `--paper`, `--paper-2`, `--line`, `--green`, `--green-soft`.
 - **Heritage palette** scoped to `#start.start-h` only: cream, racing-blue, gold.
 - **Components as CSS classes** (`.btn-cyan`, `.deal`, `.pb-tab`, `.seg-btn`, etc.) — direct port of the design-handoff HTML so the markup stays readable.
-- **Single breakpoint** at 920px collapses every multi-column grid.
+- **Single breakpoint** at 920px collapses every multi-column grid on landing / intake / result. The Showroom-app screens add three more: **1000px** (filter rail → mobile bottom sheet on /discover, nav links hide, layout 1-col), **980px** (listing detail top stacks), **680px** (results grid → 1-col), **620px** (specs grid → 1-col).
+- **Price-read chip** is brand-differentiating product surface, not boilerplate: amber for "over MSRP", green for "fair", blue for "below market" — computed server-side from listed price vs. MSRP.
 
 ### MarketCheck Integration Notes
 
@@ -253,7 +255,7 @@ Phase 5 needs hundreds of labeled examples. That collection starts now. The earl
 #### Phase 1 leftovers (not yet shipped)
 
 - **AI Alternative Suggestions on the detail page.** Originally planned as a card on `/discover` after selecting a result; with the new two-page architecture this now belongs on `/listings/{vin}` (e.g., "Before you proceed — consider these 2 alternatives") via `CarDiscoveryService.suggestAlternatives`.
-- **Image gallery and listing history** on the detail page. Right now we show one image and call NeoVIN for specs. MarketCheck also has `/v2/history/car/{vin}` (price changes, days on market over time) — useful for negotiation leverage on the detail page.
+- **Image gallery and listing history** on the detail page. The deal-card thumbnails are wired (active state moves on click) but still show placeholders for indices 1–3; we surface one MarketCheck photo as index 0. MarketCheck also has `/v2/history/car/{vin}` (price changes, days on market over time) — useful for negotiation leverage on the detail page and would also feed the OTD-read panel's "sitting N days" tail more accurately.
 - **NeoVIN tier confirmation.** We call NeoVIN defensively (failure → empty specs); confirm whether NeoVIN is included in our MarketCheck tier or counts toward separate quota.
 - **Operator preview-on-results-page.** The landing page used to show "~X vehicles at Y dealers near Z" via `/api/search/preview`. The same call could badge the `/discover` results header.
 

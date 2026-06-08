@@ -14,6 +14,7 @@ public class MarketCheckListingDto {
     private String carType;
 
     private Double                  price;
+    private Double                  msrp;          // sticker price, when MarketCheck has it
     private Integer                 miles;
     private Integer                 dom;
     private MarketCheckDealerInfoDto dealer;
