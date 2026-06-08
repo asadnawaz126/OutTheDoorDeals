@@ -62,6 +62,15 @@ const pickFirst = <T,>(specs: Record<string, unknown>, keys: string[], coerce: (
 
 const usd = (n: number) => `$${Math.round(n).toLocaleString()}`
 
+// MarketCheck ships dealer websites as bare domains ("toyotaofmckinney.com").
+// Without a scheme the browser treats it as a relative URL.
+const externalUrl = (raw: string | null): string | null => {
+  if (!raw) return null
+  const v = raw.trim()
+  if (!v) return null
+  return /^https?:\/\//i.test(v) ? v : `https://${v}`
+}
+
 export default function ListingPage({ params }: { params: { vin: string } }) {
   const { vin } = params
   const [detail, setDetail] = useState<ListingDetail | null>(null)
@@ -257,8 +266,8 @@ export default function ListingPage({ params }: { params: { vin: string } }) {
                   Build my emails — $50 →
                 </button>
                 <p className="reassure">No account needed · emails send from your own inbox</p>
-                {l.listingUrl && (
-                  <a href={l.listingUrl} target="_blank" rel="noopener noreferrer" className="alt-link">
+                {externalUrl(l.listingUrl) && (
+                  <a href={externalUrl(l.listingUrl)!} target="_blank" rel="noopener noreferrer" className="alt-link">
                     View original listing ↗
                   </a>
                 )}
@@ -319,8 +328,8 @@ export default function ListingPage({ params }: { params: { vin: string } }) {
                   )}
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-end' }}>
-                  {l.dealerWebsite && (
-                    <a href={l.dealerWebsite} target="_blank" rel="noopener noreferrer" className="dlink">
+                  {externalUrl(l.dealerWebsite) && (
+                    <a href={externalUrl(l.dealerWebsite)!} target="_blank" rel="noopener noreferrer" className="dlink">
                       Visit dealer site ↗
                     </a>
                   )}
