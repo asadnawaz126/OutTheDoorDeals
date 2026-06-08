@@ -113,6 +113,7 @@ GoogleSheetsService.saveLead + saveDealPackage
 |-----------|---------|
 | `MarketCheckService` | Inventory search + dealer dedup + listing-by-VIN + NeoVIN spec decode + taxonomy facets. Sole MarketCheck client. Annotates every `CarListing` via `PriceReadService` after mapping. |
 | `PriceReadService` | Computes the **price read** on every `CarListing`: classifies `price − msrp` as `over` / `fair` / `under` (±$200 threshold) and writes `priceReadLabel` / `priceReadTone` / `priceReadDelta`. NeoVIN MSRP backfill happens in `getListingDetailByVin` before the second annotate pass. |
+| `MarketCheckService.normalizeCondition` | Post-mapping override: any `CarListing` with `mileage < 200` is reclassified `new` regardless of MarketCheck's `car_type`. Demo cars, loaner returns, and dealer swaps regularly come back as "used" with single-digit odometers and shouldn't flash a "Used" pin in the UI. |
 | `TaxonomyService` | Wraps `MarketCheckService.fetchFacet` with a `ConcurrentHashMap` cache (24h TTL) keyed by `makes` / `models:{make}` / `trims:{make}|{model}` / `years:{make}|{model}`. Replace with Redis when DB lands. |
 | `TaxonomyController` | `GET /api/taxonomy/{makes,models,trims,years}` |
 | `ListingsController` | `GET /api/listings/{vin}` returns `ListingDetail` (CarListing + NeoVIN specs map) |

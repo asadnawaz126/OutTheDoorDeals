@@ -108,6 +108,7 @@ public class MarketCheckService {
             List<CarListing> listings = new ArrayList<>();
             for (JsonNode node : root.path("listings")) {
                 CarListing l = carListingMapper.toCarListing(objectMapper.treeToValue(node, MarketCheckListingDto.class));
+                normalizeCondition(l);
                 priceReadService.annotate(l);
                 listings.add(l);
             }
@@ -267,6 +268,7 @@ public class MarketCheckService {
             JsonNode root = fetch(b.build().toUriString());
             for (JsonNode node : root.path("listings")) {
                 CarListing l = carListingMapper.toCarListing(objectMapper.treeToValue(node, MarketCheckListingDto.class));
+                normalizeCondition(l);
                 priceReadService.annotate(l);
                 return l;
             }
@@ -329,6 +331,20 @@ public class MarketCheckService {
 
     private static boolean hasText(String s) {
         return s != null && !s.isBlank();
+    }
+
+    /**
+     * Threshold for the new-vs-used override. Demo cars, dealer-swapped units, and
+     * loaner returns regularly come back from MarketCheck as "used" with single- or
+     * double-digit mileage; below this odometer reading we treat the car as new so
+     * the UI doesn't flag a freshly-titled vehicle as a used car.
+     */
+    private static final int NEW_MILEAGE_CEILING = 200;
+
+    private static void normalizeCondition(CarListing l) {
+        if (l.getMileage() != null && l.getMileage() < NEW_MILEAGE_CEILING) {
+            l.setCondition("new");
+        }
     }
 
     /**
