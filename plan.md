@@ -112,8 +112,8 @@ GoogleSheetsService.saveLead + saveDealPackage
 | Component | Purpose |
 |-----------|---------|
 | `MarketCheckService` | Inventory search + dealer dedup + listing-by-VIN + NeoVIN spec decode + taxonomy facets. Sole MarketCheck client. |
-| `TaxonomyService` | Wraps `MarketCheckService.fetchFacet` with a `ConcurrentHashMap` cache (24h TTL) keyed by `makes` / `models:{make}` / `trims:{make}|{model}`. Replace with Redis when DB lands. |
-| `TaxonomyController` | `GET /api/taxonomy/{makes,models,trims}` |
+| `TaxonomyService` | Wraps `MarketCheckService.fetchFacet` with a `ConcurrentHashMap` cache (24h TTL) keyed by `makes` / `models:{make}` / `trims:{make}|{model}` / `years:{make}|{model}`. Replace with Redis when DB lands. |
+| `TaxonomyController` | `GET /api/taxonomy/{makes,models,trims,years}` |
 | `ListingsController` | `GET /api/listings/{vin}` returns `ListingDetail` (CarListing + NeoVIN specs map) |
 | `DealerController` | `GET /api/dealers` — dealers that actually have the requested car in stock, derived by deduping `searchInventory` results |
 | `SearchController` | `GET /api/search/preview` — counts via facet `dealer_id` |
@@ -151,9 +151,10 @@ These quirks bit us; document them so they don't bite again:
 
 1. **`model=` is exact-match on the canonical model name.** "M340i" returns 0 because MarketCheck stores it as `model: "3 Series", trim: "M340i"`. Our fallback: query `model=` first; if 0 results AND no explicit `trim=` was set, retry the same term as `trim=`. The cascading dropdowns sidestep this by feeding the user normalized values.
 2. **`year_min` / `year_max` are silently ignored** on `/v2/search/car/active`. The correct param is `year=`, which accepts a single value or CSV (`year=2024,2025,2026`). Hyphen ranges don't work. `MarketCheckService.yearParam(min, max)` enumerates the range as CSV, capped at a 25-year span.
-3. **Empty string filters break the entire query.** Sending `car_type=` (no value) makes MarketCheck return `num_found: null`. Every string filter goes through `hasText()` before being added to the query, never `!= null`.
-4. **`/v2/dealers/car` can't filter by inventory** — dealer search is done by extracting unique dealers from inventory results (`searchDealersWithInventory`), sorted by distance so the dedup keeps the closest listing per dealer.
-5. **Free tier** = 500 calls/month, 100-mile radius cap, 5 calls/sec. Taxonomy facets are cached 24h server-side and one-call-per-kind client-side to stay under quota.
+3. **`price_max` / `miles_max` are silently ignored too.** The working syntax is `price_range=lo-hi` and `miles_range=0-hi`. `MarketCheckService.rangeParam(min, max)` builds the price string. Same pattern as year_min/year_max — assume any `*_max`/`*_min` is suspect and check the actual response before trusting it.
+4. **Empty string filters break the entire query.** Sending `car_type=` (no value) makes MarketCheck return `num_found: null`. Every string filter goes through `hasText()` before being added to the query, never `!= null`.
+5. **`/v2/dealers/car` can't filter by inventory** — dealer search is done by extracting unique dealers from inventory results (`searchDealersWithInventory`), sorted by distance so the dedup keeps the closest listing per dealer.
+6. **Free tier** = 500 calls/month, 100-mile radius cap, 5 calls/sec. Taxonomy facets are cached 24h server-side and one-call-per-kind client-side to stay under quota.
 
 ---
 
