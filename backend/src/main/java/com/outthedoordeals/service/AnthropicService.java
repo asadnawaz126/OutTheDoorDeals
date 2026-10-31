@@ -284,7 +284,8 @@ public class AnthropicService {
 
         Map<String, Object> requestBody = Map.of(
                 "model", model,
-                "max_tokens", 3000,
+                "max_tokens", 4500,
+                "thinking", Map.of("type", "disabled"),
                 "messages", List.of(Map.of("role", "user", "content", userMessage))
         );
 
@@ -299,12 +300,7 @@ public class AnthropicService {
             throw new RuntimeException("Anthropic API call failed: " + response.getStatusCode());
         }
 
-        try {
-            JsonNode root = objectMapper.readTree(response.getBody());
-            return root.path("content").get(0).path("text").asText();
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to parse Anthropic API response", e);
-        }
+        return ClaudeResponses.text(objectMapper, response.getBody());
     }
 
     // ─── Response parser ──────────────────────────────────────────────────────────
