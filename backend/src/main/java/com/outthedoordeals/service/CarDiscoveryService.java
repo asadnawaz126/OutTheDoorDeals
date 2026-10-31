@@ -71,7 +71,7 @@ public class CarDiscoveryService {
                 """, query);
 
         try {
-            String raw = callClaude(prompt, 400);
+            String raw = callClaude(prompt, 600);
             String cleaned = stripMarkdown(raw);
             return objectMapper.readValue(cleaned, InventorySearchParams.class);
         } catch (Exception e) {
@@ -119,7 +119,7 @@ public class CarDiscoveryService {
                 selected.getMileage()  != null ? selected.getMileage() + " miles" : "new");
 
         try {
-            String raw = callClaude(prompt, 800);
+            String raw = callClaude(prompt, 1200);
             String cleaned = stripMarkdown(raw);
             JsonNode array = objectMapper.readTree(cleaned);
             List<Map<String, Object>> result = new ArrayList<>();
@@ -149,6 +149,7 @@ public class CarDiscoveryService {
         Map<String, Object> body = Map.of(
                 "model",      model,
                 "max_tokens", maxTokens,
+                "thinking",   Map.of("type", "disabled"),
                 "messages",   List.of(Map.of("role", "user", "content", userMessage))
         );
 
@@ -159,12 +160,7 @@ public class CarDiscoveryService {
             throw new RuntimeException("Anthropic API error: " + response.getStatusCode());
         }
 
-        try {
-            JsonNode root = objectMapper.readTree(response.getBody());
-            return root.path("content").get(0).path("text").asText();
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to parse Anthropic response", e);
-        }
+        return ClaudeResponses.text(objectMapper, response.getBody());
     }
 
     private String stripMarkdown(String raw) {
